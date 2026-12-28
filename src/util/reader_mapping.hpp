@@ -27,7 +27,7 @@ class Value;
 } // namespace sexp
 
 class ReaderDocument;
-class ReaderCollection;
+#include "util/reader_collection.hpp"
 
 class ReaderMapping final
 {
