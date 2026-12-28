@@ -24,7 +24,10 @@
 static std::unique_ptr<Main> g_main;
 
 #ifdef __3DS__
+// libctru déclare aussi un type « Profile », comme SuperTux : on le renomme.
+#define Profile CtruProfile
 #include <3ds.h>
+#undef Profile
 #include <cstdio>
 #include <sys/stat.h>
 
