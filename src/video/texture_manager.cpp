@@ -320,7 +320,30 @@ TextureManager::get_surface(const std::string& filename)
     return *i->second;
   }
 
-  SDLSurfacePtr surface = create_image_surface(filename);
+#ifdef __3DS__
+  // Peu de mémoire : on ne garde pas indéfiniment les images décodées.
+  size_t cached = 0;
+  for (const auto& entry : m_surfaces)
+    cached += static_cast<size_t>(entry.second->pitch) * entry.second->h;
+  if (cached > 6 * 1024 * 1024)
+    m_surfaces.clear();
+#endif
+
+  SDLSurfacePtr surface;
+  try
+  {
+    surface = create_image_surface(filename);
+  }
+  catch (const std::exception&)
+  {
+#ifdef __3DS__
+    // Sans doute plus de mémoire : on vide la réserve et on réessaie.
+    m_surfaces.clear();
+    surface = create_image_surface(filename);
+#else
+    throw;
+#endif
+  }
   return *(m_surfaces[filename] = std::move(surface));
 }
 
@@ -398,7 +421,20 @@ TextureManager::create_image_texture(const std::string& filename, const Sampler&
   m_load_successful = true;
   try
   {
+#ifdef __3DS__
+    SDLSurfacePtr surface;
+    try
+    {
+      surface = create_image_surface(filename);
+    }
+    catch (const std::exception&)
+    {
+      m_surfaces.clear();
+      surface = create_image_surface(filename);
+    }
+#else
     SDLSurfacePtr surface = create_image_surface(filename);
+#endif
     TexturePtr texture = VideoSystem::current()->new_texture(*surface, sampler);
     texture->m_scale = is_halved(filename) ? 2 : 1;
     return texture;

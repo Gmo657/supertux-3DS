@@ -15,6 +15,9 @@
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "audio/sound_manager.hpp"
+#ifdef __3DS__
+#include "port/trace_3ds.hpp"
+#endif
 
 #include <SDL.h>
 #include <assert.h>
@@ -54,6 +57,9 @@ SoundManager::SoundManager() :
     m_music_enabled = true;
 
     set_listener_orientation(Vector(0.0f, 0.0f), Vector(0.0f, -1.0f));
+#ifdef __3DS__
+    trace_3ds("son prêt");
+#endif
   } catch(std::exception& e) {
     if (m_context != nullptr) {
       alcDestroyContext(m_context);
@@ -63,6 +69,9 @@ SoundManager::SoundManager() :
       alcCloseDevice(m_device);
       m_device = nullptr;
     }
+#ifdef __3DS__
+    trace_3ds("pas de son (dsp::DSP, sdmc:/3ds/dspfirm.cdc)");
+#endif
     log_warning << "Couldn't initialize audio device: " << e.what() << std::endl;
     print_openal_version();
   }

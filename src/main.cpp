@@ -34,6 +34,9 @@ static std::unique_ptr<Main> g_main;
 
 // La pile par défaut (32 Ko) est bien trop petite pour SuperTux.
 u32 __stacksize__ = 1024 * 1024;
+// Tailles des deux réserves de mémoire choisies par libctru.
+extern "C" u32 __ctru_heap_size;
+extern "C" u32 __ctru_linear_heap_size;
 #endif
 
 int main(int argc, char** argv)
@@ -44,6 +47,11 @@ int main(int argc, char** argv)
   mkdir("sdmc:/3ds/supertux2", 0777);
   std::remove("sdmc:/3ds/supertux2/etapes.txt");
   trace_3ds("main");
+  char memory[64];
+  std::snprintf(memory, sizeof(memory), "mémoire : %lu Mo + %lu Mo graphique",
+                static_cast<unsigned long>(__ctru_heap_size >> 20),
+                static_cast<unsigned long>(__ctru_linear_heap_size >> 20));
+  trace_3ds(memory);
   const Result romfs = romfsInit(); // données du jeu, incluses dans le .3dsx
   trace_3ds(R_SUCCEEDED(romfs) ? "romfs prêt" : "ÉCHEC romfs");
 

@@ -23,8 +23,14 @@ class SoundFile;
 class StreamSoundSource final : public OpenALSoundSource
 {
 private:
+#ifdef __3DS__
+  // Petits morceaux : décoder 100 Ko d'un coup ferait sauter des images.
+  static const size_t STREAMBUFFERSIZE = 1024 * 128;
+  static const size_t STREAMFRAGMENTS = 8;
+#else
   static const size_t STREAMBUFFERSIZE = 1024 * 500;
   static const size_t STREAMFRAGMENTS = 5;
+#endif
   static const size_t STREAMFRAGMENTSIZE = STREAMBUFFERSIZE / STREAMFRAGMENTS;
 
 public:

@@ -16,6 +16,9 @@ DATA=$HOME/.local/share/azahar-emu
 mkdir -p "$DATA/sdmc/3ds" # présent sur une vraie carte SD
 SD=$DATA/sdmc/3ds/supertux2
 mkdir -p "$SD"
+# L'émulateur simule la puce son : un fichier vide suffit (une vraie console
+# a besoin du vrai, extrait par DSP1).
+touch "$DATA/sdmc/3ds/dspfirm.cdc"
 Xvfb :9 -screen 0 1280x960x24 >/dev/null 2>&1 &
 export DISPLAY=:9 LIBGL_ALWAYS_SOFTWARE=1 APPIMAGE_EXTRACT_AND_RUN=1
 

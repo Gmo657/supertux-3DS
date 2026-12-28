@@ -31,21 +31,23 @@ dep() { # nom dépôt tag options...
 }
 dep SDL2 https://github.com/libsdl-org/SDL release-2.32.8 -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF
 dep SDL2_image https://github.com/libsdl-org/SDL_image release-2.8.8 -DBUILD_SHARED_LIBS=OFF \
-  -DSDL2IMAGE_VENDORED=OFF -DSDL2IMAGE_SAMPLES=OFF
+  -DSDL2IMAGE_VENDORED=OFF -DSDL2IMAGE_SAMPLES=OFF \
+  -DSDL2IMAGE_BACKEND_STB=OFF -DSDL2IMAGE_DEPS_SHARED=OFF
 dep ogg https://github.com/xiph/ogg v1.3.5 -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 dep vorbis https://github.com/xiph/vorbis v1.3.7 -DBUILD_SHARED_LIBS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 dep fmt https://github.com/fmtlib/fmt 11.0.2 -DFMT_TEST=OFF -DFMT_DOC=OFF
 dep glm https://github.com/g-truc/glm 1.0.1 -DGLM_BUILD_TESTS=OFF -DBUILD_SHARED_LIBS=OFF
 
-echo "== OpenAL provisoire (muet)"
+echo "== OpenAL réduit, sur la puce son de la 3DS"
 git clone -q --depth 1 --branch 1.24.3 https://github.com/kcat/openal-soft "$ROOT/build-3ds/src/openal"
 cp -r "$ROOT/build-3ds/src/openal/include/AL" "$PREFIX/include/"
 "$DEVKITARM/bin/arm-none-eabi-gcc" -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft \
-  -I"$PREFIX/include/AL" -c "$ROOT/port/3ds/muet.c" -o "$ROOT/build-3ds/muet.o" || exit 1
-"$DEVKITARM/bin/arm-none-eabi-ar" rcs "$PREFIX/lib/libopenal.a" "$ROOT/build-3ds/muet.o"
+  -D__3DS__ -O2 -I"$PREFIX/include/AL" -I"$DEVKITPRO/libctru/include" \
+  -c "$ROOT/port/3ds/openal_3ds.c" -o "$ROOT/build-3ds/openal_3ds.o" || exit 1
+"$DEVKITARM/bin/arm-none-eabi-ar" rcs "$PREFIX/lib/libopenal.a" "$ROOT/build-3ds/openal_3ds.o"
 cat > "$PREFIX/lib/pkgconfig/openal.pc" <<EOF
 Name: OpenAL
-Description: stub
+Description: ndsp
 Version: 1.24.3
 Libs: -L$PREFIX/lib -lopenal
 Cflags: -I$PREFIX/include -I$PREFIX/include/AL

@@ -76,17 +76,25 @@ public:
     m_width = image.w;
     m_height = image.h;
 
-    SDL_Surface* rgba = SDL_ConvertSurfaceFormat(const_cast<SDL_Surface*>(&image),
-                                                 SDL_PIXELFORMAT_RGBA8888, 0);
-    if (!rgba)
-      throw std::runtime_error(SDL_GetError());
+    // Conversion ligne par ligne, sans copie entière de l'image (la mémoire est
+    // comptée). Les images à palette, elles, doivent être converties d'un bloc.
+    SDL_Surface* source = const_cast<SDL_Surface*>(&image);
+    SDL_Surface* converted = nullptr;
+    if (SDL_ISPIXELFORMAT_INDEXED(image.format->format) || SDL_HasColorKey(source))
+    {
+      converted = SDL_ConvertSurfaceFormat(source, SDL_PIXELFORMAT_RGBA8888, 0);
+      if (!converted)
+        throw std::runtime_error(SDL_GetError());
+      source = converted;
+    }
 
-    SDL_LockSurface(rgba);
+    SDL_LockSurface(source);
     for (int y = 0; y < m_height; y += MAX_SIZE)
       for (int x = 0; x < m_width; x += MAX_SIZE)
-        upload(*rgba, x, y, std::min(MAX_SIZE, m_width - x), std::min(MAX_SIZE, m_height - y));
-    SDL_UnlockSurface(rgba);
-    SDL_FreeSurface(rgba);
+        upload(*source, x, y, std::min(MAX_SIZE, m_width - x), std::min(MAX_SIZE, m_height - y));
+    SDL_UnlockSurface(source);
+    if (converted)
+      SDL_FreeSurface(converted);
     s_upload_ms += osGetTime() - start;
   }
 
@@ -115,14 +123,39 @@ private:
     chunk.h = h;
     const int tw = next_pow2(w);
     const int th = next_pow2(h);
-    bool ok = C3D_TexInit(&chunk.tex, static_cast<u16>(tw), static_cast<u16>(th), GPU_RGBA8);
+
+    std::vector<u32> row(w);
+    const auto read_row = [&](int y) {
+      const u8* pixels = static_cast<const u8*>(image.pixels) + (y0 + y) * image.pitch +
+                         x0 * image.format->BytesPerPixel;
+      SDL_ConvertPixels(w, 1, image.format->format, pixels, image.pitch,
+                        SDL_PIXELFORMAT_RGBA8888, row.data(), w * 4);
+    };
+
+    // Format le plus léger qui convient : la mémoire graphique est petite.
+    bool opaque = true;
+    bool binary = true;
+    for (int y = 0; y < h && binary; ++y)
+    {
+      read_row(y);
+      for (const u32 p : row)
+      {
+        const u32 alpha = p & 0xff;
+        opaque = opaque && alpha == 0xff;
+        binary = binary && (alpha == 0xff || alpha == 0);
+      }
+    }
+    const GPU_TEXCOLOR format = opaque ? GPU_RGB565 : binary ? GPU_RGBA5551 :
+                                w * h > 128 * 128 ? GPU_RGBA4 : GPU_RGBA8;
+
+    bool ok = C3D_TexInit(&chunk.tex, static_cast<u16>(tw), static_cast<u16>(th), format);
     if (!ok && !s_in_frame && !s_garbage.empty())
     {
       // Pendant un chargement, aucune image n'est dessinée : les textures
       // abandonnées s'accumulent. On les libère et on réessaie.
       C3D_FrameSync();
       free_garbage();
-      ok = C3D_TexInit(&chunk.tex, static_cast<u16>(tw), static_cast<u16>(th), GPU_RGBA8);
+      ok = C3D_TexInit(&chunk.tex, static_cast<u16>(tw), static_cast<u16>(th), format);
     }
     if (!ok)
     {
@@ -136,18 +169,28 @@ private:
       return;
     }
     C3D_TexSetFilter(&chunk.tex, GPU_NEAREST, GPU_NEAREST);
+    std::memset(chunk.tex.data, 0, chunk.tex.size);
 
-    u32* out = static_cast<u32*>(chunk.tex.data);
-    std::memset(out, 0, chunk.tex.size);
+    u32* out32 = static_cast<u32*>(chunk.tex.data);
+    u16* out16 = static_cast<u16*>(chunk.tex.data);
     for (int y = 0; y < h; ++y)
     {
-      const u32* row = reinterpret_cast<const u32*>(static_cast<const u8*>(image.pixels) +
-                                                    (y0 + y) * image.pitch) + x0;
+      read_row(y);
       for (int x = 0; x < w; ++x)
       {
         const int morton = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) |
                            ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3);
-        out[((y >> 3) * (tw >> 3) + (x >> 3)) * 64 + morton] = row[x];
+        const int offset = ((y >> 3) * (tw >> 3) + (x >> 3)) * 64 + morton;
+        const u32 p = row[x];
+        const u32 r = p >> 24, g = (p >> 16) & 0xff, b = (p >> 8) & 0xff, a = p & 0xff;
+        if (format == GPU_RGBA8)
+          out32[offset] = p;
+        else if (format == GPU_RGB565)
+          out16[offset] = static_cast<u16>((r >> 3 << 11) | (g >> 2 << 5) | (b >> 3));
+        else if (format == GPU_RGBA5551)
+          out16[offset] = static_cast<u16>((r >> 3 << 11) | (g >> 3 << 6) | (b >> 3 << 1) | (a >> 7));
+        else
+          out16[offset] = static_cast<u16>((r >> 4 << 12) | (g >> 4 << 8) | (b >> 4 << 4) | (a >> 4));
       }
     }
     C3D_TexFlush(&chunk.tex);
@@ -169,6 +212,13 @@ Color mix(const Color& a, const Color& b, float p)
 {
   return Color(a.red + (b.red - a.red) * p, a.green + (b.green - a.green) * p,
                a.blue + (b.blue - a.blue) * p, a.alpha + (b.alpha - a.alpha) * p);
+}
+
+/** Cale une coordonnée logique sur un pixel de l'écran (un pour deux). Sans cela,
+    des raies apparaissent par moments entre les tuiles quand la caméra bouge. */
+float snap(float v)
+{
+  return std::floor(v * 0.5f + 0.5f) * 2.0f;
 }
 
 /** Dessine la zone (sx, sy, sw, sh), en pixels de la texture, dans dst. */
@@ -204,12 +254,22 @@ void draw_region(const C2DTexture& texture, float sx, float sy, float sw, float 
     if (hflip) fx = 1.0f - fx - fw;
     if (vflip) fy = 1.0f - fy - fh;
 
-    const float w = fw * dst.get_width();
-    const float h = fh * dst.get_height();
+    float x1 = dst.get_left() + fx * dst.get_width();
+    float y1 = dst.get_top() + fy * dst.get_height();
+    float w = fw * dst.get_width();
+    float h = fh * dst.get_height();
+    if (angle == 0.0f)
+    {
+      // Les deux bords sont calés, pour que les voisins restent jointifs.
+      w = snap(x1 + w) - snap(x1);
+      h = snap(y1 + h) - snap(y1);
+      x1 = snap(x1);
+      y1 = snap(y1);
+    }
 
     C2D_DrawParams params;
-    params.pos.x = dst.get_left() + fx * dst.get_width() + w / 2;
-    params.pos.y = dst.get_top() + fy * dst.get_height() + h / 2;
+    params.pos.x = x1 + w / 2;
+    params.pos.y = y1 + h / 2;
     params.pos.w = hflip ? -w : w;
     params.pos.h = vflip ? -h : h;
     params.center.x = w / 2;
