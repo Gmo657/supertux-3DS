@@ -657,7 +657,7 @@ Main::launch_game(const CommandLineArguments& args)
       std::wstring wpath = std::filesystem::weakly_canonical({ start_level });
       std::wstring_convert<std::codecvt_utf8<wchar_t>, wchar_t> converter;
       start_level = converter.to_bytes(wpath);
-#else
+#elif !defined(__3DS__) // sur 3DS : chemin PhysFS, déjà utilisable tel quel
       start_level = std::filesystem::weakly_canonical({ start_level });
 #endif
 

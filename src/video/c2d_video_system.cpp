@@ -1,0 +1,523 @@
+//  SuperTux - affichage 3DS par la puce graphique (citro2d)
+//  SPDX-License-Identifier: GPL-3.0-or-later
+#ifdef __3DS__
+
+// libctru déclare aussi un type « Profile », comme SuperTux : on le renomme.
+#define Profile CtruProfile
+#include <3ds.h>
+#include <citro2d.h>
+#undef Profile
+
+#include "video/c2d_video_system.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <optional>
+#include <stdexcept>
+#include <vector>
+
+#include "math/util.hpp"
+#include "port/trace_3ds.hpp"
+#include "supertux/gameconfig.hpp"
+#include "supertux/globals.hpp"
+#include "util/log.hpp"
+#include "video/compositor.hpp"
+#include "video/drawing_request.hpp"
+#include "video/null/null_renderer.hpp"
+#include "video/painter.hpp"
+#include "video/renderer.hpp"
+#include "video/sdl_surface_ptr.hpp"
+#include "video/texture.hpp"
+#include "video/texture_manager.hpp"
+
+namespace {
+
+constexpr int MAX_SIZE = 1024; // limite de la puce graphique
+
+/** Textures à libérer une fois que la puce a fini l'image en cours. */
+std::vector<C3D_Tex> s_garbage;
+int s_failed_textures = 0;
+
+int next_pow2(int n)
+{
+  int p = 8;
+  while (p < n) p *= 2;
+  return p;
+}
+
+class C2DTexture final : public Texture
+{
+public:
+  struct Chunk { C3D_Tex tex; int x, y, w, h; };
+
+  C2DTexture(const SDL_Surface& image, const Sampler& sampler) :
+    Texture(sampler)
+  {
+    reload(image);
+  }
+
+  ~C2DTexture() override { release(); }
+
+  void reload(const SDL_Surface& image) override
+  {
+    release();
+    m_width = image.w;
+    m_height = image.h;
+
+    SDL_Surface* rgba = SDL_ConvertSurfaceFormat(const_cast<SDL_Surface*>(&image),
+                                                 SDL_PIXELFORMAT_RGBA8888, 0);
+    if (!rgba)
+      throw std::runtime_error(SDL_GetError());
+
+    SDL_LockSurface(rgba);
+    for (int y = 0; y < m_height; y += MAX_SIZE)
+      for (int x = 0; x < m_width; x += MAX_SIZE)
+        upload(*rgba, x, y, std::min(MAX_SIZE, m_width - x), std::min(MAX_SIZE, m_height - y));
+    SDL_UnlockSurface(rgba);
+    SDL_FreeSurface(rgba);
+  }
+
+  int get_texture_width() const override { return m_width; }
+  int get_texture_height() const override { return m_height; }
+  int get_image_width() const override { return m_width * get_scale(); }
+  int get_image_height() const override { return m_height * get_scale(); }
+
+  const std::vector<Chunk>& chunks() const { return m_chunks; }
+
+private:
+  void release()
+  {
+    for (const Chunk& chunk : m_chunks)
+      s_garbage.push_back(chunk.tex);
+    m_chunks.clear();
+  }
+
+  /** Copie un morceau dans une texture, au format « en tuiles 8×8 » de la puce. */
+  void upload(const SDL_Surface& image, int x0, int y0, int w, int h)
+  {
+    Chunk chunk;
+    chunk.x = x0;
+    chunk.y = y0;
+    chunk.w = w;
+    chunk.h = h;
+    const int tw = next_pow2(w);
+    const int th = next_pow2(h);
+    if (!C3D_TexInit(&chunk.tex, static_cast<u16>(tw), static_cast<u16>(th), GPU_RGBA8))
+    {
+      if (s_failed_textures++ == 0)
+        trace_3ds("plus de mémoire pour les textures", SDL_GetTicks());
+      return;
+    }
+    C3D_TexSetFilter(&chunk.tex, GPU_NEAREST, GPU_NEAREST);
+
+    u32* out = static_cast<u32*>(chunk.tex.data);
+    std::memset(out, 0, chunk.tex.size);
+    for (int y = 0; y < h; ++y)
+    {
+      const u32* row = reinterpret_cast<const u32*>(static_cast<const u8*>(image.pixels) +
+                                                    (y0 + y) * image.pitch) + x0;
+      for (int x = 0; x < w; ++x)
+      {
+        const int morton = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) |
+                           ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3);
+        out[((y >> 3) * (tw >> 3) + (x >> 3)) * 64 + morton] = row[x];
+      }
+    }
+    C3D_TexFlush(&chunk.tex);
+    m_chunks.push_back(chunk);
+  }
+
+private:
+  int m_width = 0;
+  int m_height = 0;
+  std::vector<Chunk> m_chunks;
+};
+
+u32 to_c2d(const Color& color, float alpha = 1.0f)
+{
+  return C2D_Color32f(color.red, color.green, color.blue, color.alpha * alpha);
+}
+
+Color mix(const Color& a, const Color& b, float p)
+{
+  return Color(a.red + (b.red - a.red) * p, a.green + (b.green - a.green) * p,
+               a.blue + (b.blue - a.blue) * p, a.alpha + (b.alpha - a.alpha) * p);
+}
+
+/** Dessine la zone (sx, sy, sw, sh), en pixels de la texture, dans dst. */
+void draw_region(const C2DTexture& texture, float sx, float sy, float sw, float sh,
+                 const Rectf& dst, Flip flip, float angle, const C2D_ImageTint& tint)
+{
+  if (sw <= 0.0f || sh <= 0.0f)
+    return;
+
+  for (const auto& chunk : texture.chunks())
+  {
+    const float left = std::max(sx, static_cast<float>(chunk.x));
+    const float top = std::max(sy, static_cast<float>(chunk.y));
+    const float right = std::min(sx + sw, static_cast<float>(chunk.x + chunk.w));
+    const float bottom = std::min(sy + sh, static_cast<float>(chunk.y + chunk.h));
+    if (right <= left || bottom <= top)
+      continue;
+
+    const float tw = static_cast<float>(chunk.tex.width);
+    const float th = static_cast<float>(chunk.tex.height);
+    const Tex3DS_SubTexture sub = {
+      static_cast<u16>(right - left), static_cast<u16>(bottom - top),
+      (left - chunk.x) / tw, 1.0f - (top - chunk.y) / th,
+      (right - chunk.x) / tw, 1.0f - (bottom - chunk.y) / th
+    };
+
+    float fx = (left - sx) / sw;
+    float fy = (top - sy) / sh;
+    const float fw = (right - left) / sw;
+    const float fh = (bottom - top) / sh;
+    const bool hflip = (flip & HORIZONTAL_FLIP) != 0;
+    const bool vflip = (flip & VERTICAL_FLIP) != 0;
+    if (hflip) fx = 1.0f - fx - fw;
+    if (vflip) fy = 1.0f - fy - fh;
+
+    const float w = fw * dst.get_width();
+    const float h = fh * dst.get_height();
+
+    C2D_DrawParams params;
+    params.pos.x = dst.get_left() + fx * dst.get_width() + w / 2;
+    params.pos.y = dst.get_top() + fy * dst.get_height() + h / 2;
+    params.pos.w = hflip ? -w : w;
+    params.pos.h = vflip ? -h : h;
+    params.center.x = w / 2;
+    params.center.y = h / 2;
+    params.depth = 0.0f;
+    params.angle = angle * 3.14159265f / 180.0f;
+
+    C2D_Image image = { const_cast<C3D_Tex*>(&chunk.tex), &sub };
+    C2D_DrawImage(image, &params, &tint);
+  }
+}
+
+class C2DPainter final : public Painter
+{
+public:
+  C2DPainter(C2DVideoSystem& video) : m_video(video) {}
+
+  /** À appeler au début de chaque image. */
+  void reset()
+  {
+    m_blend = Blend::BLEND;
+    m_clip.reset();
+  }
+
+  void draw_texture(const DrawingRequest& draw_req) override
+  {
+    const auto& request = std::get<TextureRequest>(draw_req.request);
+    const auto& texture = static_cast<const C2DTexture&>(*request.texture);
+    set_blend(draw_req.blend);
+
+    C2D_ImageTint tint;
+    C2D_PlainImageTint(&tint, to_c2d(request.color, draw_req.alpha), 1.0f);
+
+    const float scale = static_cast<float>(texture.get_scale());
+    const float width = static_cast<float>(texture.get_texture_width());
+    const float height = static_cast<float>(texture.get_texture_height());
+    Vector animate = texture.get_sampler().get_animate() / scale;
+    animate *= g_game_time;
+
+    for (size_t i = 0; i < request.srcrects.size(); ++i)
+    {
+      const Rectf& src = request.srcrects[i];
+      const Rectf& dst = request.dstrects[i];
+      const float angle = request.angles[i];
+      float sx = src.get_left() / scale;
+      float sy = src.get_top() / scale;
+      const float sw = src.get_width() / scale;
+      const float sh = src.get_height() / scale;
+
+      if ((animate.x == 0.0f && animate.y == 0.0f) || draw_req.flip != 0 || angle != 0.0f)
+      {
+        draw_region(texture, sx, sy, sw, sh, dst, draw_req.flip, angle, tint);
+        continue;
+      }
+
+      // Texture animée (eau, lave...) : la zone source défile et reboucle.
+      sx = static_cast<float>(math::positive_mod(static_cast<int>(sx + animate.x), static_cast<int>(width)));
+      sy = static_cast<float>(math::positive_mod(static_cast<int>(sy + animate.y), static_cast<int>(height)));
+      const float w1 = std::min(sw, width - sx);
+      const float h1 = std::min(sh, height - sy);
+      const float xs[2][3] = { { sx, w1, 0.0f }, { 0.0f, sw - w1, w1 } };
+      const float ys[2][3] = { { sy, h1, 0.0f }, { 0.0f, sh - h1, h1 } };
+      for (const auto& x : xs)
+        for (const auto& y : ys)
+        {
+          if (x[1] <= 0.0f || y[1] <= 0.0f)
+            continue;
+          const Vector pos(dst.get_left() + x[2] / sw * dst.get_width(),
+                           dst.get_top() + y[2] / sh * dst.get_height());
+          const Sizef size(x[1] / sw * dst.get_width(), y[1] / sh * dst.get_height());
+          draw_region(texture, x[0], y[0], x[1], y[1], Rectf(pos, size), NO_FLIP, 0.0f, tint);
+        }
+    }
+  }
+
+  void draw_gradient(const DrawingRequest& draw_req) override
+  {
+    const auto& request = std::get<GradientRequest>(draw_req.request);
+    const Rectf& region = request.region;
+    const GradientDirection direction = request.direction;
+    const bool vertical = direction == VERTICAL || direction == VERTICAL_SECTOR;
+
+    Color begin = request.top;
+    Color end = request.bottom;
+    Rectf rect = region;
+    if (direction == HORIZONTAL_SECTOR || direction == VERTICAL_SECTOR)
+    {
+      const Size size = m_video.get_viewport().get_screen_size();
+      const float from = direction == HORIZONTAL_SECTOR ?
+        -region.get_left() / region.get_right() : -region.get_top() / region.get_bottom();
+      const float to = direction == HORIZONTAL_SECTOR ?
+        (-region.get_left() + size.width) / region.get_right() :
+        (-region.get_top() + size.height) / region.get_bottom();
+      begin = mix(request.top, request.bottom, math::clamp(from, 0.0f, 1.0f));
+      end = mix(request.top, request.bottom, math::clamp(to, 0.0f, 1.0f));
+    }
+
+    set_blend(draw_req.blend);
+    const u32 a = to_c2d(begin);
+    const u32 b = to_c2d(end);
+    C2D_DrawRectangle(rect.get_left(), rect.get_top(), 0.0f, rect.get_width(), rect.get_height(),
+                      a, vertical ? a : b, vertical ? b : a, b);
+  }
+
+  void draw_filled_rect(const DrawingRequest& draw_req) override
+  {
+    const auto& request = std::get<FillRectRequest>(draw_req.request);
+    set_blend(Blend::BLEND);
+    // Coins arrondis abandonnés.
+    C2D_DrawRectSolid(request.rect.get_left(), request.rect.get_top(), 0.0f,
+                      request.rect.get_width(), request.rect.get_height(), to_c2d(request.color));
+  }
+
+  void draw_inverse_ellipse(const DrawingRequest& draw_req) override
+  {
+    const auto& request = std::get<InverseEllipseRequest>(draw_req.request);
+    const Size screen = m_video.get_viewport().get_screen_size();
+    const float x = request.pos.x;
+    const float w = request.size.x;
+    const float h = request.size.y;
+    const float top = request.pos.y - h / 2;
+    const u32 color = to_c2d(request.color);
+    set_blend(Blend::BLEND);
+
+    const int slices = std::min(static_cast<int>(h), 48);
+    for (int i = 0; i < slices; ++i)
+    {
+      const float p = (i + 0.5f) / slices * 2.0f - 1.0f;
+      const float off = std::sqrt(1.0f - p * p) * w / 2;
+      const float y = top + i * h / slices;
+      const float height = h / slices + 0.5f;
+      C2D_DrawRectSolid(0.0f, y, 0.0f, std::max(0.0f, x - off), height, color);
+      C2D_DrawRectSolid(x + off, y, 0.0f, std::max(0.0f, screen.width - x - off), height, color);
+    }
+    C2D_DrawRectSolid(0.0f, 0.0f, 0.0f, screen.width, std::max(0.0f, top), color);
+    C2D_DrawRectSolid(0.0f, top + h, 0.0f, screen.width, std::max(0.0f, screen.height - top - h), color);
+  }
+
+  void draw_line(const DrawingRequest& draw_req) override
+  {
+    const auto& request = std::get<LineRequest>(draw_req.request);
+    set_blend(Blend::BLEND);
+    const u32 color = to_c2d(request.color);
+    C2D_DrawLine(request.pos.x, request.pos.y, color,
+                 request.dest_pos.x, request.dest_pos.y, color, 2.0f, 0.0f);
+  }
+
+  void draw_triangle(const DrawingRequest& draw_req) override
+  {
+    const auto& request = std::get<TriangleRequest>(draw_req.request);
+    set_blend(Blend::BLEND);
+    const u32 color = to_c2d(request.color);
+    C2D_DrawTriangle(request.pos1.x, request.pos1.y, color, request.pos2.x, request.pos2.y, color,
+                     request.pos3.x, request.pos3.y, color, 0.0f);
+  }
+
+  void clear(const Color& color) override
+  {
+    const Size screen = m_video.get_viewport().get_screen_size();
+    set_blend(Blend::NONE);
+    C2D_DrawRectSolid(0.0f, 0.0f, 0.0f, screen.width, screen.height, to_c2d(color));
+  }
+
+  void get_pixel(const DrawingRequest&) const override {}
+
+  void set_clip_rect(const Rect& rect) override
+  {
+    if (m_clip && m_clip->left == rect.left && m_clip->top == rect.top &&
+        m_clip->right == rect.right && m_clip->bottom == rect.bottom)
+      return;
+    m_clip = rect;
+
+    const Viewport& viewport = m_video.get_viewport();
+    const Rect view = viewport.get_rect();
+    const Vector scale = viewport.get_scale();
+    const int left = std::clamp(view.left + static_cast<int>(rect.left * scale.x), 0, 400);
+    const int right = std::clamp(view.left + static_cast<int>(std::ceil(rect.right * scale.x)), left, 400);
+    const int top = std::clamp(view.top + static_cast<int>(rect.top * scale.y), 0, 240);
+    const int bottom = std::clamp(view.top + static_cast<int>(std::ceil(rect.bottom * scale.y)), top, 240);
+
+    C2D_Flush();
+    // L'écran de la 3DS est physiquement tourné d'un quart de tour.
+    C3D_SetScissor(GPU_SCISSOR_NORMAL, 240 - bottom, 400 - right, 240 - top, 400 - left);
+  }
+
+  void clear_clip_rect() override
+  {
+    if (!m_clip)
+      return;
+    m_clip.reset();
+    C2D_Flush();
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+  }
+
+private:
+  void set_blend(Blend blend)
+  {
+    if (blend == m_blend)
+      return;
+    m_blend = blend;
+
+    GPU_BLENDFACTOR src = GPU_SRC_ALPHA;
+    GPU_BLENDFACTOR dst = GPU_ONE_MINUS_SRC_ALPHA;
+    if (blend == Blend::ADD) dst = GPU_ONE;
+    else if (blend == Blend::MOD) { src = GPU_DST_COLOR; dst = GPU_ZERO; }
+    else if (blend == Blend::NONE) { src = GPU_ONE; dst = GPU_ZERO; }
+
+    C2D_Flush();
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, src, dst, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+  }
+
+private:
+  C2DVideoSystem& m_video;
+  Blend m_blend = Blend::BLEND;
+  std::optional<Rect> m_clip;
+};
+
+} // namespace
+
+class C2DRenderer final : public Renderer
+{
+public:
+  C2DRenderer(C2DVideoSystem& video) :
+    m_video(video),
+    m_target(C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT)),
+    m_painter(video)
+  {
+    if (!m_target)
+      throw std::runtime_error("citro2d : écran indisponible");
+  }
+
+  void start_draw() override
+  {
+    C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    // L'image précédente est terminée : les vieilles textures peuvent partir.
+    for (auto& tex : s_garbage)
+      C3D_TexDelete(&tex);
+    s_garbage.clear();
+
+    C2D_TargetClear(m_target, C2D_Color32(0, 0, 0, 255));
+    C2D_SceneBegin(m_target);
+    C2D_Prepare();
+    C2D_SetTintMode(C2D_TintMult);
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA,
+                   GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    m_painter.reset();
+
+    // Le jeu dessine en coordonnées logiques (800×480 par défaut).
+    const Viewport& viewport = m_video.get_viewport();
+    C2D_ViewReset();
+    C2D_ViewTranslate(viewport.get_rect().left, viewport.get_rect().top);
+    C2D_ViewScale(viewport.get_scale().x, viewport.get_scale().y);
+  }
+
+  void end_draw() override { C2D_Flush(); }
+
+  Painter& get_painter() override { return m_painter; }
+  Rect get_rect() const override { return m_video.get_viewport().get_rect(); }
+  Size get_logical_size() const override { return m_video.get_viewport().get_screen_size(); }
+  TexturePtr get_texture() const override { return {}; }
+
+private:
+  C2DVideoSystem& m_video;
+  C3D_RenderTarget* m_target;
+  C2DPainter m_painter;
+};
+
+C2DVideoSystem::C2DVideoSystem() :
+  m_viewport(),
+  m_renderer(),
+  m_lightmap(),
+  m_texture_manager()
+{
+  create_sdl_window(0);
+
+  // SDL a ouvert les écrans en RGBA8 ; citro3d transfère en BGR8.
+  gfxSetScreenFormat(GFX_TOP, GSP_BGR8_OES);
+  gfxSetDoubleBuffering(GFX_TOP, true);
+  if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 4) || !C2D_Init(16384))
+    throw std::runtime_error("citro2d : initialisation impossible");
+
+  Compositor::s_render_lighting = false;
+
+  m_renderer.reset(new C2DRenderer(*this));
+  m_lightmap.reset(new NullRenderer);
+  apply_config();
+  m_texture_manager.reset(new TextureManager);
+}
+
+C2DVideoSystem::~C2DVideoSystem()
+{
+  m_texture_manager.reset();
+  for (auto& tex : s_garbage)
+    C3D_TexDelete(&tex);
+  s_garbage.clear();
+  C2D_Fini();
+  C3D_Fini();
+}
+
+Renderer& C2DVideoSystem::get_renderer() const { return *m_renderer; }
+Renderer& C2DVideoSystem::get_lightmap() const { return *m_lightmap; }
+
+TexturePtr
+C2DVideoSystem::new_texture(const SDL_Surface& image, const Sampler& sampler)
+{
+  return TexturePtr(new C2DTexture(image, sampler));
+}
+
+void
+C2DVideoSystem::apply_config()
+{
+  m_viewport = Viewport::from_size(Size(400, 240), Size(400, 240));
+}
+
+void
+C2DVideoSystem::flip()
+{
+  C3D_FrameEnd(0);
+
+  static int frames = 0;
+  if (++frames == 1 || frames == 300)
+  {
+    char text[96];
+    std::snprintf(text, sizeof(text), "image %d : %lu Ko libres (graphique), %d textures refusées",
+                  frames, static_cast<unsigned long>(linearSpaceFree() / 1024), s_failed_textures);
+    trace_3ds(text, SDL_GetTicks());
+  }
+}
+
+SDLSurfacePtr
+C2DVideoSystem::make_screenshot()
+{
+  return {};
+}
+
+#endif

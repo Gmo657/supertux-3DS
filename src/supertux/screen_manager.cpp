@@ -305,7 +305,9 @@ ScreenManager::draw(Compositor& compositor, FPS_Stats& fps_statistics)
     draw_player_pos(context);
   }
 
-  MouseCursor::current()->draw(context);
+#ifndef __3DS__
+  MouseCursor::current()->draw(context); // pas de souris sur 3DS
+#endif
 
   // render everything
   compositor.render();
@@ -690,8 +692,13 @@ void ScreenManager::loop_iter()
     draw(compositor, *m_fps_statistics);
 #ifdef __3DS__
     static int frames = 0;
-    if (++frames == 1 || frames == 60)
-      trace_3ds(frames == 1 ? "première image" : "60e image", SDL_GetTicks());
+    ++frames;
+    if (frames == 1 || frames == 60 || frames == 300 || frames == 600)
+    {
+      char text[32];
+      std::snprintf(text, sizeof(text), "boucle : image %d", frames);
+      trace_3ds(text, SDL_GetTicks());
+    }
 #endif
     m_fps_statistics->report_frame();
   }

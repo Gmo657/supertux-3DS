@@ -4,7 +4,7 @@
 set -u
 GAME=$(realpath "$1")
 sudo apt-get update -qq
-sudo apt-get install -y -qq xvfb libgl1-mesa-dri libfuse2t64 libjack-jackd2-0 libpulse0 libasound2t64 libegl1 libopengl0 libxkbcommon-x11-0 \
+sudo apt-get install -y -qq xvfb imagemagick libgl1-mesa-dri libfuse2t64 libjack-jackd2-0 libpulse0 libasound2t64 libegl1 libopengl0 libxkbcommon-x11-0 \
   libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 >/dev/null
 echo "== Fichiers d'Azahar"
 gh release view --repo azahar-emu/azahar --json tagName,assets --jq '.tagName, .assets[].name'
@@ -14,13 +14,25 @@ APP=$(ls *.AppImage | grep -vi -e wayland -e room | head -1); echo "choisi : $AP
 chmod +x "$APP"
 DATA=$HOME/.local/share/azahar-emu
 mkdir -p "$DATA/sdmc/3ds" # présent sur une vraie carte SD
-APPIMAGE_EXTRACT_AND_RUN=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a "./$APP" "$GAME" > emu.log 2>&1 &
-for t in 30 90 180 300; do
-  sleep $((t - ${prev:-0})); prev=$t
-  echo "== Après $t s"
-  cat "$DATA/sdmc/3ds/supertux2/etapes.txt" 2>/dev/null || echo "(pas de etapes.txt)"
-  pgrep -f azahar >/dev/null || { echo "l'émulateur s'est arrêté"; break; }
-done
+SD=$DATA/sdmc/3ds/supertux2
+mkdir -p "$SD"
+Xvfb :9 -screen 0 1280x960x24 >/dev/null 2>&1 &
+export DISPLAY=:9 LIBGL_ALWAYS_SOFTWARE=1 APPIMAGE_EXTRACT_AND_RUN=1
+
+essai() { # nom niveau
+  echo "== Essai : $1"
+  rm -f "$SD/niveau.txt" "$SD/etapes.txt"
+  [ -n "$2" ] && echo "$2" > "$SD/niveau.txt"
+  "./$APP" "$GAME" > emu.log 2>&1 &
+  sleep 180
+  cat "$SD/etapes.txt" 2>/dev/null || echo "(pas de etapes.txt)"
+  import -window root -resize 640x480 -quality 45 "$1.jpg"
+  pgrep -f azahar >/dev/null || echo "l'émulateur s'est arrêté"
+  pkill -f -i azahar; sleep 5
+}
+essai menu ""
+essai niveau /levels/world1/23rd_airborne.stl
+
 echo "== log.txt du jeu"; tail -n 60 "$DATA/sdmc/3ds/supertux2/log.txt" 2>/dev/null
 echo "== Journal de l'émulateur"
 grep -iE 'critical|error|unmapped|fatal|break|panic|exception' "$DATA"/log/*.txt emu.log 2>/dev/null | tail -n 40 | cut -c1-200

@@ -555,3 +555,7 @@ mark_as_advanced(
   )
 
 # EOF #
+
+if(NINTENDO_3DS)
+  target_link_libraries(supertux2 PUBLIC citro2d citro3d ctru m)
+endif()
