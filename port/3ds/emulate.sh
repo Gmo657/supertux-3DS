@@ -31,6 +31,7 @@ essai() { # nom niveau
     xdotool mousemove 640 400 click 1
     xdotool keydown a; sleep 0.5; xdotool keyup a; sleep 6
     xdotool keydown Right; sleep 2; xdotool keyup Right; sleep 1
+    sleep 15
   fi
   cat "$SD/etapes.txt" 2>/dev/null || echo "(pas de etapes.txt)"
   import -window root -resize 640x480 -quality 45 "$1.jpg"

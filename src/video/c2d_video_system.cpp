@@ -127,7 +127,12 @@ private:
     if (!ok)
     {
       if (s_failed_textures++ == 0)
-        trace_3ds("plus de mémoire pour les textures", SDL_GetTicks());
+      {
+        char text[96];
+        std::snprintf(text, sizeof(text), "texture %d×%d refusée, %lu Ko libres", tw, th,
+                      static_cast<unsigned long>(linearSpaceFree() / 1024));
+        trace_3ds(text, SDL_GetTicks());
+      }
       return;
     }
     C3D_TexSetFilter(&chunk.tex, GPU_NEAREST, GPU_NEAREST);
@@ -442,6 +447,8 @@ void show_loading_screen()
     C3D_FrameEnd(0);
   }
   C2D_TextBufDelete(buffer);
+  C3D_FrameSync();
+  C3D_RenderTargetDelete(bottom);
 }
 
 } // namespace
@@ -452,6 +459,7 @@ public:
   C2DRenderer(C2DVideoSystem& video) :
     m_video(video),
     m_target(C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT)),
+    m_bottom(C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT)),
     m_painter(video)
   {
     if (!m_target)
@@ -481,7 +489,15 @@ public:
     C2D_ViewScale(viewport.get_scale().x, viewport.get_scale().y);
   }
 
-  void end_draw() override { C2D_Flush(); }
+  void end_draw() override
+  {
+    // L'écran du bas reste noir ; sans ça, il affiche des parasites.
+    C2D_Flush();
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    C2D_TargetClear(m_bottom, C2D_Color32(0, 0, 0, 255));
+    C2D_SceneBegin(m_bottom);
+    C2D_Flush();
+  }
 
   Painter& get_painter() override { return m_painter; }
   Rect get_rect() const override { return m_video.get_viewport().get_rect(); }
@@ -491,6 +507,7 @@ public:
 private:
   C2DVideoSystem& m_video;
   C3D_RenderTarget* m_target;
+  C3D_RenderTarget* m_bottom;
   C2DPainter m_painter;
 };
 
@@ -512,8 +529,8 @@ C2DVideoSystem::C2DVideoSystem() :
 
   Compositor::s_render_lighting = false;
 
-  m_renderer.reset(new C2DRenderer(*this));
   show_loading_screen();
+  m_renderer.reset(new C2DRenderer(*this));
   m_lightmap.reset(new NullRenderer);
   apply_config();
   m_texture_manager.reset(new TextureManager);
