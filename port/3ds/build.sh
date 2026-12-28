@@ -59,7 +59,7 @@ echo "== Configuration de SuperTux"
 cmake -S "$ROOT" -B "$ROOT/build-3ds/supertux" \
   -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" -DCMAKE_BUILD_TYPE=Release \
   -DENABLE_OPENGL=OFF -DENABLE_NETWORKING=OFF \
-  -DUSE_STATIC_SIMPLESQUIRREL=ON -DSUPERTUX_PCH=OFF -DBUILD_TESTING=OFF || exit 1
+  -DUSE_STATIC_SIMPLESQUIRREL=ON -DSQ_DISABLE_INSTALLER=ON -DSUPERTUX_PCH=OFF -DBUILD_TESTING=OFF || exit 1
 
 echo "== Compilation"
 cmake --build "$ROOT/build-3ds/supertux" -j"$(nproc)" -- -k
