@@ -172,6 +172,16 @@ Main::init_tinygettext()
   }
 }
 
+/** Sur 3DS, « romfs:/data » n'est pas un chemin que std::filesystem sait résoudre. */
+static std::string canonical_dir(const std::string& dir)
+{
+#ifdef __3DS__
+  return dir;
+#else
+  return std::filesystem::canonical(dir).string();
+#endif
+}
+
 PhysfsSubsystem::PhysfsSubsystem(const char* argv0,
                 std::optional<std::string> forced_datadir,
                 std::optional<std::string> forced_userdir) :
@@ -246,7 +256,7 @@ void PhysfsSubsystem::find_mount_datadir()
     }
   }
 
-  if (!PHYSFS_mount(std::filesystem::canonical(m_datadir).string().c_str(), nullptr, 1))
+  if (!PHYSFS_mount(canonical_dir(m_datadir).c_str(), nullptr, 1))
   {
     log_warning << "Couldn't add '" << m_datadir << "' to PhysFS searchpath: " << physfsutil::get_last_error() << std::endl;
   }
@@ -280,7 +290,7 @@ void PhysfsSubsystem::remount_datadir_static() const
 void PhysfsSubsystem::add_data_to_search_path(const std::string& dir) const
 {
 #ifndef __EMSCRIPTEN__
-  if (!PHYSFS_mount(FileSystem::join(std::filesystem::canonical(m_datadir).string(), dir).c_str(), dir.c_str(), 0))
+  if (!PHYSFS_mount(FileSystem::join(canonical_dir(m_datadir), dir).c_str(), dir.c_str(), 0))
   {
     log_warning << "Couldn't add '" << m_datadir << "/" << dir << "' to PhysFS searchpath: " << physfsutil::get_last_error() << std::endl;
   }
@@ -792,6 +802,8 @@ Main::run(int argc, char** argv)
 
 #ifdef __ANDROID__
     m_physfs_subsystem.reset(new PhysfsSubsystem(nullptr, args.datadir, SDL_AndroidGetExternalStoragePath()));
+#elif defined(__3DS__)
+    m_physfs_subsystem.reset(new PhysfsSubsystem(argv[0], args.datadir, args.userdir));
 #else
     m_physfs_subsystem.reset(new PhysfsSubsystem(nullptr, args.datadir, args.userdir));
 #endif

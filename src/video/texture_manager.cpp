@@ -14,11 +14,13 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include "physfs/ifile_stream.hpp"
 #include "video/texture_manager.hpp"
 
 #include <SDL_image.h>
 #include <assert.h>
 #include <sstream>
+#include <unordered_set>
 
 #include <physfs.h>
 
@@ -84,6 +86,23 @@ SDLSurfacePtr create_image_surface(const std::string& filename)
   log_warning << "Image '" << filename << "' doesn't exist. Attempting to load \".deprecated\" version." << std::endl;
   return SDLSurface::from_file(FileSystem::strip_extension(filename) + ".deprecated" +
                                FileSystem::extension(filename));
+}
+
+/** Vrai si l'image a été réduite de moitié (voir port/3ds/prepare_data.py). */
+bool is_halved(const std::string& filename)
+{
+  static const std::unordered_set<std::string> halved = [] {
+    std::unordered_set<std::string> result;
+    if (PHYSFS_exists("images/halved.txt"))
+    {
+      IFileStream in("images/halved.txt");
+      for (std::string line; std::getline(in, line);)
+        result.insert(line);
+    }
+    return result;
+  }();
+
+  return halved.count(!filename.empty() && filename[0] == '/' ? filename.substr(1) : filename) > 0;
 }
 
 } // namespace
@@ -269,7 +288,9 @@ TextureManager::create_image_texture(const std::string& filename, const Rect& re
   try
   {
     SDLSurfacePtr surface = create_image_surface_raw(filename, rect, sampler);
-    return VideoSystem::current()->new_texture(*surface, sampler);
+    TexturePtr texture = VideoSystem::current()->new_texture(*surface, sampler);
+    texture->m_scale = is_halved(filename) ? 2 : 1;
+    return texture;
   }
   catch(const std::exception& err)
   {
@@ -293,9 +314,14 @@ TextureManager::get_surface(const std::string& filename)
 }
 
 SDLSurfacePtr
-TextureManager::create_image_surface_raw(const std::string& filename, const Rect& rect, const Sampler& sampler)
+TextureManager::create_image_surface_raw(const std::string& filename, const Rect& full_rect, const Sampler& sampler)
 {
-  assert(rect.valid());
+  assert(full_rect.valid());
+
+  // Le rectangle demandé est en pixels d'origine.
+  const Rect rect = is_halved(filename) ?
+    Rect(full_rect.left / 2, full_rect.top / 2, (full_rect.right + 1) / 2, (full_rect.bottom + 1) / 2) :
+    full_rect;
 
   const SDL_Surface& src_surface = get_surface(filename);
 
@@ -362,7 +388,9 @@ TextureManager::create_image_texture(const std::string& filename, const Sampler&
   try
   {
     SDLSurfacePtr surface = create_image_surface(filename);
-    return VideoSystem::current()->new_texture(*surface, sampler);
+    TexturePtr texture = VideoSystem::current()->new_texture(*surface, sampler);
+    texture->m_scale = is_halved(filename) ? 2 : 1;
+    return texture;
   }
   catch (const std::exception& err)
   {
@@ -402,7 +430,9 @@ TexturePtr
 TextureManager::create_dummy_texture() const
 {
   SDLSurfacePtr surface = create_dummy_surface();
-  return VideoSystem::current()->new_texture(*surface);
+  TexturePtr texture = VideoSystem::current()->new_texture(*surface);
+  texture->m_scale = is_halved(s_dummy_texture) ? 2 : 1;
+  return texture;
 }
 
 void
