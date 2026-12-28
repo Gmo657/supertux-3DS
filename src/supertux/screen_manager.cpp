@@ -16,6 +16,7 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include "port/trace_3ds.hpp"
 #include "supertux/screen_manager.hpp"
 
 #include "addon/addon_manager.hpp"
@@ -687,6 +688,11 @@ void ScreenManager::loop_iter()
     // Draw a frame
     Compositor compositor(m_video_system, g_config->frame_prediction ? time_offset : 0.0f);
     draw(compositor, *m_fps_statistics);
+#ifdef __3DS__
+    static int frames = 0;
+    if (++frames == 1 || frames == 60)
+      trace_3ds(frames == 1 ? "première image" : "60e image", SDL_GetTicks());
+#endif
     m_fps_statistics->report_frame();
   }
 

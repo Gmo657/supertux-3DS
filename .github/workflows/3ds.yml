@@ -39,6 +39,27 @@ jobs:
           name: supertux-3dsx
           path: build-3ds/supertux2.3dsx
 
+  emulateur:
+    needs: build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: supertux-3dsx
+      - name: Démarrer le jeu dans Azahar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: port/3ds/emulate.sh supertux2.3dsx 2>&1 | tee emulateur.log
+      - name: Publier le résultat dans la pull request
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { echo "Essai dans l'émulateur"; echo '```'; tail -c 30000 emulateur.log; echo '```'; } > essai.md
+          gh pr comment ${{ github.event.pull_request.number }} --repo "$GITHUB_REPOSITORY" --body-file essai.md
+
   rapport:
     needs: build
     if: always() && github.event_name == 'pull_request'
