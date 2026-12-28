@@ -32,6 +32,7 @@ dep() { # nom dépôt tag options...
 dep SDL2 https://github.com/libsdl-org/SDL release-2.32.8 -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF
 dep SDL2_image https://github.com/libsdl-org/SDL_image release-2.8.8 -DBUILD_SHARED_LIBS=OFF \
   -DSDL2IMAGE_VENDORED=OFF -DSDL2IMAGE_SAMPLES=OFF
+dep ogg https://github.com/xiph/ogg v1.3.5 -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 dep vorbis https://github.com/xiph/vorbis v1.3.7 -DBUILD_SHARED_LIBS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 dep fmt https://github.com/fmtlib/fmt 11.0.2 -DFMT_TEST=OFF -DFMT_DOC=OFF
 dep glm https://github.com/g-truc/glm 1.0.1 -DGLM_BUILD_TESTS=OFF -DBUILD_SHARED_LIBS=OFF
@@ -39,7 +40,7 @@ dep glm https://github.com/g-truc/glm 1.0.1 -DGLM_BUILD_TESTS=OFF -DBUILD_SHARED
 echo "== OpenAL provisoire (muet : en-têtes seuls et bibliothèque vide)"
 git clone -q --depth 1 --branch 1.24.3 https://github.com/kcat/openal-soft "$ROOT/build-3ds/src/openal"
 cp -r "$ROOT/build-3ds/src/openal/include/AL" "$PREFIX/include/"
-arm-none-eabi-ar rcs "$PREFIX/lib/libopenal.a"
+"$DEVKITARM/bin/arm-none-eabi-ar" rcs "$PREFIX/lib/libopenal.a"
 cat > "$PREFIX/lib/pkgconfig/openal.pc" <<EOF
 Name: OpenAL
 Description: stub
