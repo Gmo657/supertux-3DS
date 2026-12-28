@@ -49,11 +49,16 @@ Libs: -L$PREFIX/lib -lopenal
 Cflags: -I$PREFIX/include -I$PREFIX/include/AL
 EOF
 
+# La 3DS n'a pas de bibliothèques partagées : la version « SHARED » de
+# simplesquirrel devient statique (modifié dans la copie jetable seulement).
+sed -i 's/add_library(${PROJECT_NAME} SHARED/add_library(${PROJECT_NAME} STATIC/' \
+  "$ROOT/external/simplesquirrel/CMakeLists.txt"
+
 echo "== Configuration de SuperTux"
 cmake -S "$ROOT" -B "$ROOT/build-3ds/supertux" \
   -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" -DCMAKE_BUILD_TYPE=Release \
   -DENABLE_OPENGL=OFF -DENABLE_NETWORKING=OFF \
-  -DUSE_STATIC_SIMPLESQUIRREL=ON -DSUPERTUX_PCH=OFF -DBUILD_TESTING=OFF || exit 1
+  -DUSE_STATIC_SIMPLESQUIRREL=ON -DDISABLE_DYNAMIC=ON -DSUPERTUX_PCH=OFF -DBUILD_TESTING=OFF || exit 1
 
 echo "== Compilation"
 cmake --build "$ROOT/build-3ds/supertux" -j"$(nproc)" -- -k
