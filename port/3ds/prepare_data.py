@@ -1,24 +1,40 @@
 #!/usr/bin/env python3
 """Prépare les données du jeu pour la 3DS.
 
-Copie data/ sans le son (coupé pour l'instant) et réduit de moitié les images
-de data/images. La liste des images réduites est écrite dans
+Copie data/, ré-encode le son en mono 22 kHz (moins de place et de calcul) et
+réduit de moitié les images de data/images. La liste des images réduites est écrite dans
 images/halved.txt : le jeu continue ainsi à raisonner en taille d'origine.
 Les images de largeur ou hauteur impaire sont gardées telles quelles.
 
 usage : prepare_data.py data_source dossier_de_sortie
 """
 import shutil
+import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image
 
-SKIP = {"music", "sounds", "speech"}
+
+
+def shrink_audio(path):
+    """Même nom et même format : les fichiers .music donnent les boucles en secondes."""
+    codec = ["libvorbis", "-q:a", "1"] if path.suffix == ".ogg" else ["pcm_s16le"]
+    tmp = path.with_name("tmp_" + path.name)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-vn", "-map_metadata", "-1",
+                    "-fflags", "+bitexact", "-ac", "1", "-ar", "22050", "-c:a", *codec, str(tmp)],
+                   check=True)
+    tmp.replace(path)
 
 src, out = Path(sys.argv[1]), Path(sys.argv[2])
 shutil.rmtree(out, ignore_errors=True)
-shutil.copytree(src, out, ignore=lambda d, names: SKIP & set(names) if Path(d) == src else set())
+shutil.copytree(src, out)
+
+sounds = [p for p in out.rglob("*") if p.suffix in (".ogg", ".wav")]
+with ThreadPoolExecutor() as pool:
+    list(pool.map(shrink_audio, sounds))
+print(f"{len(sounds)} sons ré-encodés")
 
 halved = []
 for path in sorted((out / "images").rglob("*.png")):
