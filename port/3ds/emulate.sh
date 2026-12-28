@@ -4,7 +4,7 @@
 set -u
 GAME=$(realpath "$1")
 sudo apt-get update -qq
-sudo apt-get install -y -qq xvfb imagemagick libgl1-mesa-dri libfuse2t64 libjack-jackd2-0 libpulse0 libasound2t64 libegl1 libopengl0 libxkbcommon-x11-0 \
+sudo apt-get install -y -qq xvfb imagemagick xdotool libgl1-mesa-dri libfuse2t64 libjack-jackd2-0 libpulse0 libasound2t64 libegl1 libopengl0 libxkbcommon-x11-0 \
   libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 >/dev/null
 echo "== Fichiers d'Azahar"
 gh release view --repo azahar-emu/azahar --json tagName,assets --jq '.tagName, .assets[].name'
@@ -24,7 +24,14 @@ essai() { # nom niveau
   rm -f "$SD/niveau.txt" "$SD/etapes.txt"
   [ -n "$2" ] && echo "$2" > "$SD/niveau.txt"
   "./$APP" "$GAME" > emu.log 2>&1 &
-  sleep 180
+  sleep 130
+  # Appuyer sur A (touche « a » d'Azahar) pour passer l'écran de titre du niveau,
+  # puis avancer vers la droite.
+  if [ -n "$2" ]; then
+    xdotool mousemove 640 400 click 1
+    xdotool keydown a; sleep 0.5; xdotool keyup a; sleep 6
+    xdotool keydown Right; sleep 2; xdotool keyup Right; sleep 1
+  fi
   cat "$SD/etapes.txt" 2>/dev/null || echo "(pas de etapes.txt)"
   import -window root -resize 640x480 -quality 45 "$1.jpg"
   pgrep -f azahar >/dev/null || echo "l'émulateur s'est arrêté"

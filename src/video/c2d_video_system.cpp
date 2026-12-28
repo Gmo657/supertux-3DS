@@ -38,6 +38,16 @@ constexpr int MAX_SIZE = 1024; // limite de la puce graphique
 /** Textures à libérer une fois que la puce a fini l'image en cours. */
 std::vector<C3D_Tex> s_garbage;
 int s_failed_textures = 0;
+bool s_in_frame = false;
+u64 s_upload_ms = 0;
+
+/** À n'appeler que lorsque la puce ne dessine plus avec ces textures. */
+void free_garbage()
+{
+  for (auto& tex : s_garbage)
+    C3D_TexDelete(&tex);
+  s_garbage.clear();
+}
 
 int next_pow2(int n)
 {
@@ -62,6 +72,7 @@ public:
   void reload(const SDL_Surface& image) override
   {
     release();
+    const u64 start = osGetTime();
     m_width = image.w;
     m_height = image.h;
 
@@ -76,6 +87,7 @@ public:
         upload(*rgba, x, y, std::min(MAX_SIZE, m_width - x), std::min(MAX_SIZE, m_height - y));
     SDL_UnlockSurface(rgba);
     SDL_FreeSurface(rgba);
+    s_upload_ms += osGetTime() - start;
   }
 
   int get_texture_width() const override { return m_width; }
@@ -103,7 +115,16 @@ private:
     chunk.h = h;
     const int tw = next_pow2(w);
     const int th = next_pow2(h);
-    if (!C3D_TexInit(&chunk.tex, static_cast<u16>(tw), static_cast<u16>(th), GPU_RGBA8))
+    bool ok = C3D_TexInit(&chunk.tex, static_cast<u16>(tw), static_cast<u16>(th), GPU_RGBA8);
+    if (!ok && !s_in_frame && !s_garbage.empty())
+    {
+      // Pendant un chargement, aucune image n'est dessinée : les textures
+      // abandonnées s'accumulent. On les libère et on réessaie.
+      C3D_FrameSync();
+      free_garbage();
+      ok = C3D_TexInit(&chunk.tex, static_cast<u16>(tw), static_cast<u16>(th), GPU_RGBA8);
+    }
+    if (!ok)
     {
       if (s_failed_textures++ == 0)
         trace_3ds("plus de mémoire pour les textures", SDL_GetTicks());
@@ -401,6 +422,28 @@ private:
   std::optional<Rect> m_clip;
 };
 
+/** Écrit sur l'écran du bas, qui n'est plus redessiné ensuite. */
+void show_loading_screen()
+{
+  C3D_RenderTarget* bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
+  C2D_TextBuf buffer = C2D_TextBufNew(128);
+  C2D_Text text;
+  C2D_TextParse(&text, buffer, "SuperTux 3DS\n\nChargement, patientez\nune à deux minutes...");
+  C2D_TextOptimize(&text);
+  for (int i = 0; i < 2; ++i) // les deux tampons de l'écran
+  {
+    C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
+    C2D_SceneBegin(bottom);
+    C2D_Prepare();
+    C2D_ViewReset();
+    C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, 160.0f, 70.0f, 0.0f, 0.7f, 0.7f,
+                 C2D_Color32(255, 255, 255, 255));
+    C3D_FrameEnd(0);
+  }
+  C2D_TextBufDelete(buffer);
+}
+
 } // namespace
 
 class C2DRenderer final : public Renderer
@@ -418,10 +461,9 @@ public:
   void start_draw() override
   {
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    s_in_frame = true;
     // L'image précédente est terminée : les vieilles textures peuvent partir.
-    for (auto& tex : s_garbage)
-      C3D_TexDelete(&tex);
-    s_garbage.clear();
+    free_garbage();
 
     C2D_TargetClear(m_target, C2D_Color32(0, 0, 0, 255));
     C2D_SceneBegin(m_target);
@@ -463,12 +505,15 @@ C2DVideoSystem::C2DVideoSystem() :
   // SDL a ouvert les écrans en RGBA8 ; citro3d transfère en BGR8.
   gfxSetScreenFormat(GFX_TOP, GSP_BGR8_OES);
   gfxSetDoubleBuffering(GFX_TOP, true);
+  gfxSetScreenFormat(GFX_BOTTOM, GSP_BGR8_OES);
+  gfxSetDoubleBuffering(GFX_BOTTOM, true);
   if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 4) || !C2D_Init(16384))
     throw std::runtime_error("citro2d : initialisation impossible");
 
   Compositor::s_render_lighting = false;
 
   m_renderer.reset(new C2DRenderer(*this));
+  show_loading_screen();
   m_lightmap.reset(new NullRenderer);
   apply_config();
   m_texture_manager.reset(new TextureManager);
@@ -477,9 +522,7 @@ C2DVideoSystem::C2DVideoSystem() :
 C2DVideoSystem::~C2DVideoSystem()
 {
   m_texture_manager.reset();
-  for (auto& tex : s_garbage)
-    C3D_TexDelete(&tex);
-  s_garbage.clear();
+  free_garbage();
   C2D_Fini();
   C3D_Fini();
 }
@@ -503,11 +546,17 @@ void
 C2DVideoSystem::flip()
 {
   C3D_FrameEnd(0);
+  s_in_frame = false;
 
   static int frames = 0;
   if (++frames == 1 || frames == 300)
   {
     char text[96];
+    std::snprintf(text, sizeof(text), "envoi des textures : %lu ms", static_cast<unsigned long>(s_upload_ms));
+    trace_3ds(text, SDL_GetTicks());
+    std::snprintf(text, sizeof(text), "décodage des images : %lu ms (%d fichiers)",
+                  trace_3ds_decode_ms(), trace_3ds_decoded());
+    trace_3ds(text, SDL_GetTicks());
     std::snprintf(text, sizeof(text), "image %d : %lu Ko libres (graphique), %d textures refusées",
                   frames, static_cast<unsigned long>(linearSpaceFree() / 1024), s_failed_textures);
     trace_3ds(text, SDL_GetTicks());
