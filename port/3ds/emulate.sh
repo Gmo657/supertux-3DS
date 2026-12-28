@@ -4,7 +4,7 @@
 set -u
 GAME=$(realpath "$1")
 sudo apt-get update -qq
-sudo apt-get install -y -qq xvfb libgl1-mesa-dri libfuse2t64 libegl1 libopengl0 libxkbcommon-x11-0 \
+sudo apt-get install -y -qq xvfb libgl1-mesa-dri libfuse2t64 libjack-jackd2-0 libpulse0 libasound2t64 libegl1 libopengl0 libxkbcommon-x11-0 \
   libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 >/dev/null
 echo "== Fichiers d'Azahar"
 gh release view --repo azahar-emu/azahar --json tagName,assets --jq '.tagName, .assets[].name'
