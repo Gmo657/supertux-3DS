@@ -19,6 +19,7 @@
 
 #include <iostream>
 
+#include "port/trace_3ds.hpp"
 #include "util/log.hpp"
 
 Timelog::Timelog() :
@@ -31,6 +32,10 @@ void
 Timelog::log(const char* component)
 {
   Uint32 current_ticks = SDL_GetTicks();
+
+#ifdef __3DS__
+  trace_3ds(component ? component : "initialisation terminée", current_ticks);
+#endif
 
   if (m_last_component != nullptr) {
     log_info << "Component '" << m_last_component <<  "' finished after "
