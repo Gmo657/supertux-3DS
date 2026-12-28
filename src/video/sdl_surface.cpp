@@ -14,6 +14,10 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include <algorithm>
+#include <vector>
+#include <physfs.h>
+
 #include "video/sdl_surface.hpp"
 
 #include <sstream>
@@ -77,7 +81,21 @@ SDLSurfacePtr
 SDLSurface::from_file(const std::string& filename)
 {
   log_debug << "loading image: " << filename << std::endl;
+#ifdef __3DS__
+  // Lire le fichier d'un bloc : libpng fait beaucoup de petites lectures,
+  // très lentes sur la carte SD.
+  std::vector<char> bytes;
+  if (PHYSFS_File* file = PHYSFS_openRead(filename.c_str()))
+  {
+    bytes.resize(static_cast<size_t>(std::max<PHYSFS_sint64>(PHYSFS_fileLength(file), 0)));
+    const PHYSFS_sint64 got = PHYSFS_readBytes(file, bytes.data(), bytes.size());
+    bytes.resize(static_cast<size_t>(std::max<PHYSFS_sint64>(got, 0)));
+    PHYSFS_close(file);
+  }
+  SDLSurfacePtr surface(IMG_Load_RW(SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size())), 1));
+#else
   SDLSurfacePtr surface(IMG_Load_RW(get_physfs_SDLRWops(filename), 1));
+#endif
   if (!surface)
   {
     std::ostringstream msg;

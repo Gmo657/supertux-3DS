@@ -14,6 +14,7 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include "video/c2d_video_system.hpp"
 #include "video/video_system.hpp"
 
 #include <assert.h>
@@ -41,7 +42,11 @@ VideoSystem::create(VideoSystem::Enum video_system)
   switch (video_system)
   {
     case VIDEO_SDL:
+#ifdef __3DS__
+      return std::make_unique<C2DVideoSystem>();
+#else
       return std::make_unique<SDLVideoSystem>();
+#endif
 
 #ifdef HAVE_OPENGL
     case VIDEO_OPENGL_AUTO:

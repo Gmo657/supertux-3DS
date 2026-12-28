@@ -53,12 +53,23 @@ int main(int argc, char** argv)
   setvbuf(stdout, nullptr, _IONBF, 0);
   setvbuf(stderr, nullptr, _IONBF, 0);
 
-  char name[] = "sdmc:/3ds/supertux2.3dsx";
-  char datadir[] = "--datadir", datapath[] = "romfs:/data";
-  char userdir[] = "--userdir", userpath[] = "sdmc:/3ds/supertux2";
-  char* args[] = { argc > 0 ? argv[0] : name, datadir, datapath, userdir, userpath, nullptr };
+  static char name[] = "sdmc:/3ds/supertux2.3dsx";
+  static char datadir[] = "--datadir", datapath[] = "romfs:/data";
+  static char userdir[] = "--userdir", userpath[] = "sdmc:/3ds/supertux2";
+  static char* args[7] = {};
+  args[0] = argc > 0 ? argv[0] : name;
+  args[1] = datadir; args[2] = datapath; args[3] = userdir; args[4] = userpath;
   argv = args;
   argc = 5;
+
+  // Pour les essais : un niveau à ouvrir directement (« /levels/... »).
+  static char level[256];
+  if (FILE* f = std::fopen("sdmc:/3ds/supertux2/niveau.txt", "r"))
+  {
+    if (std::fscanf(f, "%255s", level) == 1)
+      args[argc++] = level;
+    std::fclose(f);
+  }
 #endif
 
   g_main = std::make_unique<Main>();

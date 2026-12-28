@@ -59,6 +59,10 @@ jobs:
         run: |
           { echo "Essai dans l'émulateur"; echo '```'; tail -c 30000 emulateur.log; echo '```'; } > essai.md
           gh pr comment ${{ github.event.pull_request.number }} --repo "$GITHUB_REPOSITORY" --body-file essai.md
+          for f in emu/*.jpg; do
+            { echo "Capture $(basename "$f" .jpg)"; echo '```base64'; base64 -w0 "$f" | head -c 64000; echo; echo '```'; } > capture.md
+            gh pr comment ${{ github.event.pull_request.number }} --repo "$GITHUB_REPOSITORY" --body-file capture.md
+          done
 
   rapport:
     needs: build

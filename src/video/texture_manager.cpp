@@ -14,6 +14,7 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include "port/trace_3ds.hpp"
 #include "physfs/ifile_stream.hpp"
 #include "video/texture_manager.hpp"
 
@@ -80,7 +81,17 @@ GLenum string2filter(const std::string& text)
 SDLSurfacePtr create_image_surface(const std::string& filename)
 {
   if (PHYSFS_exists(filename.c_str()))
+  {
+#ifdef __3DS__
+    const Uint32 start = SDL_GetTicks();
+    SDLSurfacePtr surface = SDLSurface::from_file(filename);
+    trace_3ds_decode_ms() += SDL_GetTicks() - start;
+    ++trace_3ds_decoded();
+    return surface;
+#else
     return SDLSurface::from_file(filename);
+#endif
+  }
 
   // The image doesn't exist, so attempt to load a ".deprecated" version
   log_warning << "Image '" << filename << "' doesn't exist. Attempting to load \".deprecated\" version." << std::endl;
