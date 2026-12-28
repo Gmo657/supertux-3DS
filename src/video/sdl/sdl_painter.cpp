@@ -151,9 +151,10 @@ void RenderCopyEx(SDL_Renderer*          renderer,
                   const double           angle,
                   const SDL_Point*       center,
                   const SDL_RendererFlip flip,
-                  const Sampler& sampler)
+                  const Sampler& sampler,
+                  int scale)
 {
-  Vector animate = sampler.get_animate();
+  Vector animate = sampler.get_animate() / static_cast<float>(scale);
   if (animate.x == 0.0f && animate.y == 0.0f)
   {
     SDL_RenderCopyExF(renderer, texture, sdl_srcrect, sdl_dstrect, angle, nullptr, flip);
@@ -220,7 +221,11 @@ SDLPainter::draw_texture(const DrawingRequest& draw_req)
 
   for (size_t i = 0; i < request.srcrects.size(); ++i)
   {
-    const SDL_Rect& src_rect = request.srcrects[i].to_rect().to_sdl();
+    // Les rectangles source sont en pixels d'origine.
+    const Rectf& full = request.srcrects[i];
+    const float scale = static_cast<float>(texture.get_scale());
+    const SDL_Rect& src_rect = Rectf(full.get_left() / scale, full.get_top() / scale,
+                                     full.get_right() / scale, full.get_bottom() / scale).to_rect().to_sdl();
     const SDL_FRect& dst_rect = request.dstrects[i].to_sdl();
 
     Uint8 r = static_cast<Uint8>(request.color.red * 255);
@@ -246,7 +251,7 @@ SDLPainter::draw_texture(const DrawingRequest& draw_req)
     RenderCopyEx(m_sdl_renderer, texture.get_texture(),
                  &src_rect, &dst_rect,
                  static_cast<double>(request.angles[i]), nullptr, flip,
-                 texture.get_sampler());
+                 texture.get_sampler(), texture.get_scale());
   }
 }
 

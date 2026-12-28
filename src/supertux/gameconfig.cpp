@@ -40,7 +40,11 @@ Config::Config() :
   profile(1),
   fullscreen_size(0, 0),
   fullscreen_refresh_rate(0),
+#ifdef __3DS__
+  window_size(400, 240), // écran du haut
+#else
   window_size(1280, 800),
+#endif
   window_resizable(true),
   aspect_size(0, 0), // Auto detect.
 #ifdef __EMSCRIPTEN__

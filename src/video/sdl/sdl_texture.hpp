@@ -34,8 +34,8 @@ public:
   virtual int get_texture_width() const override { return m_width; }
   virtual int get_texture_height() const override { return m_height; }
 
-  virtual int get_image_width() const override { return m_width; }
-  virtual int get_image_height() const override { return m_height; }
+  virtual int get_image_width() const override { return m_width * get_scale(); }
+  virtual int get_image_height() const override { return m_height * get_scale(); }
 
   inline SDL_Texture *get_texture() const { return m_texture; }
   inline const Sampler& get_sampler() const { return m_sampler; }

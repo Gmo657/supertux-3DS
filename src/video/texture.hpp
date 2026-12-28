@@ -54,10 +54,14 @@ public:
 
   inline const Sampler& get_sampler() const { return m_sampler; }
 
+  /** Taille d'origine divisée par la taille réelle : 2 pour une image réduite. */
+  inline int get_scale() const { return m_scale; }
+
 protected:
   Sampler m_sampler;
 
 private:
+  int m_scale = 1;
   std::optional<Key> m_cache_key;
 
 private:

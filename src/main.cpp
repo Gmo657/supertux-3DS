@@ -23,8 +23,36 @@
 
 static std::unique_ptr<Main> g_main;
 
+#ifdef __3DS__
+#include <3ds.h>
+#include <cstdio>
+#include <sys/stat.h>
+
+// La pile par défaut (32 Ko) est bien trop petite pour SuperTux.
+u32 __stacksize__ = 1024 * 1024;
+#endif
+
 int main(int argc, char** argv)
 {
+#ifdef __3DS__
+  osSetSpeedupEnable(true); // processeur rapide de la New 3DS
+  romfsInit();              // données du jeu, incluses dans le .3dsx
+  mkdir("sdmc:/3ds/supertux2", 0777);
+
+  // Pas de terminal : les messages vont dans un fichier.
+  freopen("sdmc:/3ds/supertux2/log.txt", "w", stdout);
+  freopen("sdmc:/3ds/supertux2/log.txt", "a", stderr);
+  setvbuf(stdout, nullptr, _IONBF, 0);
+  setvbuf(stderr, nullptr, _IONBF, 0);
+
+  char name[] = "sdmc:/3ds/supertux2.3dsx";
+  char datadir[] = "--datadir", datapath[] = "romfs:/data";
+  char userdir[] = "--userdir", userpath[] = "sdmc:/3ds/supertux2";
+  char* args[] = { argc > 0 ? argv[0] : name, datadir, datapath, userdir, userpath, nullptr };
+  argv = args;
+  argc = 5;
+#endif
+
   g_main = std::make_unique<Main>();
 
   int ret = g_main->run(argc, argv);
