@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: true
+          submodules: recursive
       - name: Compiler
         shell: bash
         run: |
@@ -31,6 +31,11 @@ jobs:
         with:
           name: journal-3ds
           path: 3ds.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supertux-3dsx
+          path: build-3ds/supertux2.3dsx
 
   rapport:
     needs: build

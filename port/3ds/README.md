@@ -2,7 +2,7 @@
 
 Rien n'est encore jouable. Étapes prévues :
 
-1. Compiler avec devkitARM (`port/3ds/build.sh`, lancé par GitHub Actions).
+1. ✅ Compiler avec devkitARM (`port/3ds/build.sh`, lancé par GitHub Actions) : produit un `.3dsx` qui n'embarque pas encore les données du jeu.
 2. Écrire un rendu citro2d (le rendu SDL sur 3DS est logiciel).
 3. Réduire les images (limite de 1024 px) et charger un premier niveau.
 4. Son, commandes, mémoire.
