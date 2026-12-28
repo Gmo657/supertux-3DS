@@ -37,10 +37,12 @@ dep vorbis https://github.com/xiph/vorbis v1.3.7 -DBUILD_SHARED_LIBS=OFF -DCMAKE
 dep fmt https://github.com/fmtlib/fmt 11.0.2 -DFMT_TEST=OFF -DFMT_DOC=OFF
 dep glm https://github.com/g-truc/glm 1.0.1 -DGLM_BUILD_TESTS=OFF -DBUILD_SHARED_LIBS=OFF
 
-echo "== OpenAL provisoire (muet : en-têtes seuls et bibliothèque vide)"
+echo "== OpenAL provisoire (muet)"
 git clone -q --depth 1 --branch 1.24.3 https://github.com/kcat/openal-soft "$ROOT/build-3ds/src/openal"
 cp -r "$ROOT/build-3ds/src/openal/include/AL" "$PREFIX/include/"
-"$DEVKITARM/bin/arm-none-eabi-ar" rcs "$PREFIX/lib/libopenal.a"
+"$DEVKITARM/bin/arm-none-eabi-gcc" -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft \
+  -I"$PREFIX/include/AL" -c "$ROOT/port/3ds/muet.c" -o "$ROOT/build-3ds/muet.o" || exit 1
+"$DEVKITARM/bin/arm-none-eabi-ar" rcs "$PREFIX/lib/libopenal.a" "$ROOT/build-3ds/muet.o"
 cat > "$PREFIX/lib/pkgconfig/openal.pc" <<EOF
 Name: OpenAL
 Description: stub
@@ -63,4 +65,8 @@ cmake -S "$ROOT" -B "$ROOT/build-3ds/supertux" \
   -DUSE_STATIC_SIMPLESQUIRREL=ON -DSQ_DISABLE_INSTALLER=ON -DSUPERTUX_PCH=OFF -DBUILD_TESTING=OFF || exit 1
 
 echo "== Compilation"
-cmake --build "$ROOT/build-3ds/supertux" -j"$(nproc)" -- -k
+cmake --build "$ROOT/build-3ds/supertux" -j"$(nproc)" -- -k || exit 1
+
+echo "== Création du .3dsx"
+"$DEVKITPRO/tools/bin/3dsxtool" "$ROOT/build-3ds/supertux/supertux2.elf" "$ROOT/build-3ds/supertux2.3dsx" &&
+  ls -l "$ROOT/build-3ds/supertux2.3dsx"
