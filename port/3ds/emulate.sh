@@ -13,6 +13,7 @@ gh release download --repo azahar-emu/azahar --pattern '*.AppImage' --clobber ||
 APP=$(ls *.AppImage | grep -vi -e wayland -e room | head -1); echo "choisi : $APP"
 chmod +x "$APP"
 DATA=$HOME/.local/share/azahar-emu
+mkdir -p "$DATA/sdmc/3ds" # présent sur une vraie carte SD
 APPIMAGE_EXTRACT_AND_RUN=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a "./$APP" "$GAME" > emu.log 2>&1 &
 for t in 30 90 180 300; do
   sleep $((t - ${prev:-0})); prev=$t

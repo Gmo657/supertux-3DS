@@ -40,6 +40,7 @@ int main(int argc, char** argv)
 {
 #ifdef __3DS__
   osSetSpeedupEnable(true); // processeur rapide de la New 3DS
+  mkdir("sdmc:/3ds", 0777);
   mkdir("sdmc:/3ds/supertux2", 0777);
   std::remove("sdmc:/3ds/supertux2/etapes.txt");
   trace_3ds("main");
