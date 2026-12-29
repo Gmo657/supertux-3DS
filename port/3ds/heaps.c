@@ -2,7 +2,7 @@
    --wrap de l'éditeur de liens). libctru réserve tout ce que la limite annonce et
    arrête la console (svcBreak) au moindre refus : c'est ce qui arrivait avec la CIA
    en mode 178 Mo. Ici on vise le maximum, puis on réduit tant que le système refuse.
-   La mémoire « linéaire » (textures et son) passe de 32 Mo à 64 Mo au plus. */
+   La mémoire « linéaire » (textures et son) passe de 32 Mo à 64 Mo ou plus. */
 #include <3ds.h>
 #include <3ds/allocator/mappable.h>
 
@@ -37,6 +37,11 @@ void __wrap___system_allocateHeaps(void)
     available = region;
 
   u32 linear = available >= 140 * MO ? 64 * MO : available >= 96 * MO ? 48 * MO : 32 * MO;
+  /* Le tas normal ne peut pas dépasser sa zone d'adresses (96 Mo) : demander plus
+     arrête la console. Le reste va à la mémoire graphique. */
+  const u32 heap_max = OS_HEAP_AREA_END - OS_HEAP_AREA_BEGIN;
+  if (available > heap_max + linear)
+    linear = available - heap_max;
   if (linear > available / 2)
     linear = (available / 2) & ~(MO - 1);
   while (R_FAILED(svcControlMemory(&__ctru_linear_heap, 0, 0, linear,
@@ -48,8 +53,8 @@ void __wrap___system_allocateHeaps(void)
   }
 
   u32 heap = available - linear;
-  if (heap > OS_HEAP_AREA_END - OS_HEAP_AREA_BEGIN)
-    heap = OS_HEAP_AREA_END - OS_HEAP_AREA_BEGIN;
+  if (heap > heap_max)
+    heap = heap_max;
   while (R_FAILED(svcControlMemory(&__ctru_heap, OS_HEAP_AREA_BEGIN, 0, heap,
                                    MEMOP_ALLOC, MEMPERM_READ | MEMPERM_WRITE)))
   {
