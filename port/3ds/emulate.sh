@@ -47,6 +47,7 @@ essai() { # nom niveau
   fi
   cat "$SD/etapes.txt" 2>/dev/null || echo "(pas de etapes.txt)"
   capture "$1"
+  echo "accès mémoire invalides avant fermeture : $(cat "$DATA"/log/*.txt 2>/dev/null | grep -c unmapped)"
   pgrep -f azahar >/dev/null || echo "l'émulateur s'est arrêté"
   # Tout le groupe : sinon l'essai précédent tourne encore et fausse les mesures.
   kill -- -"$emu" 2>/dev/null; pkill -f -i azahar; sleep 5
