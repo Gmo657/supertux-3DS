@@ -50,6 +50,12 @@ jobs:
           name: supertux-cxi
           path: build-3ds/supertux2.cxi
 
+      # Pour traduire en noms de fonctions les adresses fautives de l'émulateur.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supertux-elf
+          path: build-3ds/supertux/supertux2.elf
+
   emulateur:
     needs: build
     if: github.event_name == 'pull_request'
@@ -59,6 +65,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: supertux-cxi
+      - uses: actions/download-artifact@v4
+        with:
+          name: supertux-elf
       - name: Démarrer le jeu dans Azahar
         env:
           GH_TOKEN: ${{ github.token }}
