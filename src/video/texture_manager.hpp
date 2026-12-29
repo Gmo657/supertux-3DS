@@ -27,6 +27,7 @@
 #include <optional>
 
 #include "math/rect.hpp"
+#include "math/size.hpp"
 #include "util/currenton.hpp"
 #include "video/sampler.hpp"
 #include "video/sdl_surface_ptr.hpp"
@@ -45,6 +46,9 @@ private:
   static const std::string s_dummy_texture;
 
 public:
+  /** Taille d'origine d'un PNG, lue dans son en-tête sans le décoder. */
+  static std::optional<Size> get_image_size(const std::string& filename);
+
   TextureManager();
   ~TextureManager() override;
 

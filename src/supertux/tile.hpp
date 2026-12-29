@@ -141,6 +141,9 @@ public:
 
   inline bool is_deprecated() const { return m_deprecated; }
 
+  /** Charge les images de la tuile (chargées à la demande sur 3DS). */
+  void preload() const;
+
   inline const std::string& get_object_name() const { return m_object_name; }
   inline const std::string& get_object_data() const { return m_object_data; }
 

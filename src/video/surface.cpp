@@ -82,6 +82,33 @@ Surface::from_file(const std::string& filename, const std::optional<Rect>& rect)
   }
 }
 
+Surface::Surface(const std::string& lazy_file, const std::optional<Rect>& lazy_rect,
+                 const Rect& region, Flip flip) :
+  m_diffuse_texture(),
+  m_lazy_file(lazy_file),
+  m_lazy_rect(lazy_rect),
+  m_displacement_texture(),
+  m_region(region),
+  m_flip(flip),
+  m_source_filename(lazy_file)
+{
+}
+
+SurfacePtr
+Surface::from_file_lazy(const std::string& filename, const std::optional<Rect>& rect)
+{
+#ifdef __3DS__
+  if (!StringUtil::has_suffix(filename, ".surface"))
+  {
+    if (rect)
+      return SurfacePtr(new Surface(filename, rect, Rect(0, 0, rect->get_width(), rect->get_height()), NO_FLIP));
+    if (const auto size = TextureManager::get_image_size(filename))
+      return SurfacePtr(new Surface(filename, rect, Rect(0, 0, size->width, size->height), NO_FLIP));
+  }
+#endif
+  return from_file(filename, rect);
+}
+
 Surface::Surface(const TexturePtr& diffuse_texture,
                  const TexturePtr& displacement_texture,
                  Flip flip, const std::string& filename) :
@@ -118,6 +145,9 @@ Surface::~Surface()
 SurfacePtr
 Surface::clone(Flip flip) const
 {
+  if (!m_diffuse_texture)
+    return SurfacePtr(new Surface(m_lazy_file, m_lazy_rect, m_region, m_flip ^ flip));
+
   SurfacePtr surface(new Surface(m_diffuse_texture,
                                  m_displacement_texture,
                                  m_region,
@@ -128,6 +158,9 @@ Surface::clone(Flip flip) const
 SurfacePtr
 Surface::region(const Rect& rect) const
 {
+  if (!m_diffuse_texture)
+    return SurfacePtr(new Surface(m_lazy_file, m_lazy_rect, rect, m_flip));
+
   SurfacePtr surface(new Surface(m_diffuse_texture,
                                  m_displacement_texture,
                                  rect,
@@ -138,6 +171,12 @@ Surface::region(const Rect& rect) const
 TexturePtr
 Surface::get_texture() const
 {
+  if (!m_diffuse_texture && !m_lazy_file.empty())
+  {
+    m_diffuse_texture = m_lazy_rect ?
+      TextureManager::current()->get(m_lazy_file, *m_lazy_rect) :
+      TextureManager::current()->get(m_lazy_file);
+  }
   return m_diffuse_texture;
 }
 

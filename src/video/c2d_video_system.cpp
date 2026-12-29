@@ -19,7 +19,12 @@
 
 #include "math/util.hpp"
 #include "port/trace_3ds.hpp"
+#include "supertux/game_session.hpp"
 #include "supertux/gameconfig.hpp"
+#include "supertux/level.hpp"
+#include "supertux/player_status.hpp"
+#include "supertux/savegame.hpp"
+#include "supertux/screen_manager.hpp"
 #include "supertux/globals.hpp"
 #include "util/log.hpp"
 #include "video/compositor.hpp"
@@ -30,6 +35,7 @@
 #include "video/sdl_surface_ptr.hpp"
 #include "video/texture.hpp"
 #include "video/texture_manager.hpp"
+#include "worldmap/worldmap.hpp"
 
 namespace {
 
@@ -223,7 +229,8 @@ float snap(float v)
 
 /** Dessine la zone (sx, sy, sw, sh), en pixels de la texture, dans dst. */
 void draw_region(const C2DTexture& texture, float sx, float sy, float sw, float sh,
-                 const Rectf& dst, Flip flip, float angle, const C2D_ImageTint& tint)
+                 const Rectf& dst, Flip flip, float angle, const C2D_ImageTint& tint,
+                 bool snapping = true)
 {
   if (sw <= 0.0f || sh <= 0.0f)
     return;
@@ -258,7 +265,7 @@ void draw_region(const C2DTexture& texture, float sx, float sy, float sw, float 
     float y1 = dst.get_top() + fy * dst.get_height();
     float w = fw * dst.get_width();
     float h = fh * dst.get_height();
-    if (angle == 0.0f)
+    if (angle == 0.0f && snapping)
     {
       // Les deux bords sont calés, pour que les voisins restent jointifs.
       w = snap(x1 + w) - snap(x1);
@@ -488,20 +495,43 @@ private:
 };
 
 /** Écrit sur l'écran du bas, qui n'est plus redessiné ensuite. */
+/** Fond bleu de l'écran du bas (320×240). */
+void draw_blue_background()
+{
+  const u32 top = C2D_Color32(24, 70, 150, 255);
+  const u32 bottom = C2D_Color32(110, 180, 235, 255);
+  C2D_DrawRectangle(0.0f, 0.0f, 0.0f, 320.0f, 240.0f, top, top, bottom, bottom);
+}
+
+/** Une ligne centrée, rétrécie si elle dépasse de l'écran du bas. */
+void draw_bottom_text(C2D_TextBuf buffer, const char* string, float y, float size)
+{
+  C2D_Text text;
+  C2D_TextParse(&text, buffer, string);
+  C2D_TextOptimize(&text);
+  float width = 0.0f;
+  C2D_TextGetDimensions(&text, size, size, &width, nullptr);
+  if (width > 304.0f)
+    size *= 304.0f / width;
+  C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, 160.0f, y, 0.0f, size, size,
+               C2D_Color32(255, 255, 255, 255));
+}
+
 void show_loading_screen()
 {
   C3D_RenderTarget* bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
   C2D_TextBuf buffer = C2D_TextBufNew(128);
   C2D_Text text;
-  C2D_TextParse(&text, buffer, "SuperTux 3DS\n\nChargement, patientez\nune à deux minutes...");
+  C2D_TextParse(&text, buffer, "SuperTux 3DS\n\nChargement, patientez...");
   C2D_TextOptimize(&text);
   for (int i = 0; i < 2; ++i) // les deux tampons de l'écran
   {
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-    C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
+    C2D_TargetClear(bottom, C2D_Color32(24, 70, 150, 255));
     C2D_SceneBegin(bottom);
     C2D_Prepare();
     C2D_ViewReset();
+    draw_blue_background();
     C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, 160.0f, 70.0f, 0.0f, 0.7f, 0.7f,
                  C2D_Color32(255, 255, 255, 255));
     C3D_FrameEnd(0);
@@ -526,8 +556,12 @@ public:
       throw std::runtime_error("citro2d : écran indisponible");
   }
 
+  ~C2DRenderer() override { C2D_TextBufDelete(m_text); }
+
   void start_draw() override
   {
+    if (!m_logo && TextureManager::current())
+      m_logo = TextureManager::current()->get("images/engine/menu/logo_bas.png");
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
     s_in_frame = true;
     // L'image précédente est terminée : les vieilles textures peuvent partir.
@@ -551,11 +585,9 @@ public:
 
   void end_draw() override
   {
-    // L'écran du bas reste noir ; sans ça, il affiche des parasites.
     C2D_Flush();
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
-    C2D_TargetClear(m_bottom, C2D_Color32(0, 0, 0, 255));
-    C2D_SceneBegin(m_bottom);
+    draw_bottom_screen();
     C2D_Flush();
   }
 
@@ -565,6 +597,67 @@ public:
   TexturePtr get_texture() const override { return {}; }
 
 private:
+  /** Logo, niveau en cours, pièces et images par seconde. */
+  void draw_bottom_screen()
+  {
+    C2D_TargetClear(m_bottom, C2D_Color32(24, 70, 150, 255));
+    C2D_SceneBegin(m_bottom);
+    C2D_ViewReset();
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA,
+                   GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+    draw_blue_background();
+
+    if (m_logo)
+    {
+      C2D_ImageTint tint;
+      C2D_PlainImageTint(&tint, C2D_Color32(255, 255, 255, 255), 1.0f);
+      draw_region(static_cast<const C2DTexture&>(*m_logo), 0.0f, 0.0f, 200.0f, 120.0f,
+                  Rectf(Vector(60.0f, 16.0f), Sizef(200.0f, 120.0f)), NO_FLIP, 0.0f, tint, false);
+    }
+
+    ++m_frames;
+    const u64 now = osGetTime();
+    if (now - m_since >= 1000)
+    {
+      m_fps = static_cast<int>(m_frames * 1000 / (now - m_since));
+      m_frames = 0;
+      m_since = now;
+    }
+
+    C2D_TextBufClear(m_text);
+    const ScreenManager* screens = ScreenManager::current();
+    Screen* screen = nullptr;
+    if (screens && !const_cast<ScreenManager*>(screens)->get_screen_stack().empty())
+      screen = const_cast<ScreenManager*>(screens)->get_screen_stack().back().get();
+
+    char line[96];
+    const Savegame* savegame = nullptr;
+    if (auto* session = dynamic_cast<GameSession*>(screen))
+    {
+      draw_bottom_text(m_text, session->get_current_level().get_name().c_str(), 160.0f, 0.7f);
+      savegame = &session->get_savegame();
+    }
+    else if (auto* map = dynamic_cast<worldmap::WorldMap*>(screen))
+    {
+      draw_bottom_text(m_text, "Carte du monde", 160.0f, 0.7f);
+      savegame = &map->get_savegame();
+    }
+    if (savegame)
+    {
+      std::snprintf(line, sizeof(line), "Pièces : %d",
+                    const_cast<Savegame*>(savegame)->get_player_status().coins);
+      draw_bottom_text(m_text, line, 186.0f, 0.6f);
+    }
+    std::snprintf(line, sizeof(line), "%d images/s", m_fps);
+    draw_bottom_text(m_text, line, 220.0f, 0.4f);
+  }
+
+private:
+  TexturePtr m_logo;
+  C2D_TextBuf m_text = C2D_TextBufNew(256);
+  u64 m_since = 0;
+  int m_frames = 0;
+  int m_fps = 0;
   C2DVideoSystem& m_video;
   C3D_RenderTarget* m_target;
   C3D_RenderTarget* m_bottom;
@@ -598,6 +691,7 @@ C2DVideoSystem::C2DVideoSystem() :
 
 C2DVideoSystem::~C2DVideoSystem()
 {
+  m_renderer.reset(); // tient une texture
   m_texture_manager.reset();
   free_garbage();
   C2D_Fini();

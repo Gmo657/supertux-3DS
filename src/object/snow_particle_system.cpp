@@ -80,7 +80,11 @@ SnowParticleSystem::init()
   m_timer.start(.01f);
 
   // Create random snowflakes.
+#ifdef __3DS__
+  int snowflakecount = static_cast<int>(virtual_width / 24.0f);
+#else
   int snowflakecount = static_cast<int>(virtual_width / 10.0f);
+#endif
   for (int i = 0; i < snowflakecount; ++i)
   {
     auto particle = std::make_unique<SnowParticle>();
