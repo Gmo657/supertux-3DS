@@ -17,6 +17,7 @@
 #ifdef __3DS__
 #include <SDL.h>
 #include "port/trace_3ds.hpp"
+#include "video/surface.hpp"
 #endif
 #include "supertux/level_parser.hpp"
 
@@ -74,6 +75,7 @@ LevelParser::from_file(const std::string& filename, bool worldmap, bool editable
   LevelParser parser(*level, worldmap, editable);
 #ifdef __3DS__
   trace_3ds("niveau : début", SDL_GetTicks());
+  Surface::unload_lazy();
 #endif
   parser.load(filename);
 #ifdef __3DS__

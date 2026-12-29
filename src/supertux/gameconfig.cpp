@@ -77,7 +77,11 @@ Config::Config() :
   random_seed(0), // Set by time(), by default (unless in config).
   enable_script_debugger(false),
   tux_spawn_pos(),
+#ifdef __3DS__
+  locale("en"), // version 3DS en anglais uniquement
+#else
   locale(),
+#endif
   keyboard_config(),
   joystick_config(),
   ignore_joystick_axis(false),
@@ -299,6 +303,9 @@ Config::load()
   }
   config_mapping.get("transitions_enabled", transitions_enabled);
   config_mapping.get("locale", locale);
+#ifdef __3DS__
+  locale = "en";
+#endif
   config_mapping.get("random_seed", random_seed);
   config_mapping.get("repository_url", repository_url);
 

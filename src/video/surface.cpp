@@ -17,6 +17,7 @@
 #include "video/surface.hpp"
 
 #include <sstream>
+#include <unordered_set>
 
 #include "util/reader_document.hpp"
 #include "util/reader_mapping.hpp"
@@ -24,6 +25,25 @@
 #include "video/texture.hpp"
 #include "video/texture_manager.hpp"
 #include "video/video_system.hpp"
+
+namespace {
+
+/** Les surfaces chargées à la demande. Jamais détruit : des surfaces peuvent
+    disparaître tout à la fin du programme. */
+std::unordered_set<const Surface*>& lazy_surfaces()
+{
+  static auto& surfaces = *new std::unordered_set<const Surface*>;
+  return surfaces;
+}
+
+} // namespace
+
+void
+Surface::unload_lazy()
+{
+  for (const Surface* surface : lazy_surfaces())
+    surface->m_diffuse_texture.reset();
+}
 
 SurfacePtr
 Surface::from_reader(const ReaderMapping& mapping, const std::optional<Rect>& rect, const std::string& filename)
@@ -92,6 +112,7 @@ Surface::Surface(const std::string& lazy_file, const std::optional<Rect>& lazy_r
   m_flip(flip),
   m_source_filename(lazy_file)
 {
+  lazy_surfaces().insert(this);
 }
 
 SurfacePtr
@@ -140,12 +161,14 @@ Surface::from_texture(const TexturePtr& texture)
 
 Surface::~Surface()
 {
+  if (!m_lazy_file.empty())
+    lazy_surfaces().erase(this);
 }
 
 SurfacePtr
 Surface::clone(Flip flip) const
 {
-  if (!m_diffuse_texture)
+  if (!m_lazy_file.empty())
     return SurfacePtr(new Surface(m_lazy_file, m_lazy_rect, m_region, m_flip ^ flip));
 
   SurfacePtr surface(new Surface(m_diffuse_texture,
@@ -158,7 +181,7 @@ Surface::clone(Flip flip) const
 SurfacePtr
 Surface::region(const Rect& rect) const
 {
-  if (!m_diffuse_texture)
+  if (!m_lazy_file.empty())
     return SurfacePtr(new Surface(m_lazy_file, m_lazy_rect, rect, m_flip));
 
   SurfacePtr surface(new Surface(m_diffuse_texture,

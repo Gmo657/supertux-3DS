@@ -41,6 +41,9 @@ essai() { # nom niveau
     xdotool keydown Right; sleep 2; xdotool keyup Right; sleep 1
     capture "$1-3-apres"
     sleep 15
+    xdotool keydown m; sleep 0.5; xdotool keyup m; sleep 3
+    # Pleine résolution, écrans seuls, pour juger les textures et les textes.
+    import -window root -crop 420x500+430+225 -quality 55 "$1-4-pause.jpg"
   fi
   cat "$SD/etapes.txt" 2>/dev/null || echo "(pas de etapes.txt)"
   capture "$1"
@@ -49,7 +52,7 @@ essai() { # nom niveau
   kill -- -"$emu" 2>/dev/null; pkill -f -i azahar; sleep 5
 }
 essai menu ""
-essai niveau /levels/world1/23rd_airborne.stl
+essai niveau /levels/world1/welcome_antarctica.stl
 
 echo "== log.txt du jeu"; tail -n 60 "$DATA/sdmc/3ds/supertux2/log.txt" 2>/dev/null
 echo "== Journal de l'émulateur"

@@ -71,7 +71,7 @@ cmake --build "$ROOT/build-3ds/supertux" -j"$(nproc)" -- -k || exit 1
 
 echo "== Création du .3dsx"
 python3 "$ROOT/port/3ds/prepare_data.py" "$ROOT/data" "$ROOT/build-3ds/romfs/data" &&
-"$DEVKITPRO/tools/bin/smdhtool" --create SuperTux "SuperTux 0.7.0.1 (portage en cours)" SuperTux \
+"$DEVKITPRO/tools/bin/smdhtool" --create SuperTux "SuperTux 0.7.0.1 (work in progress)" SuperTux \
   "$DEVKITPRO/libctru/default_icon.png" "$ROOT/build-3ds/supertux2.smdh" &&
 "$DEVKITPRO/tools/bin/3dsxtool" "$ROOT/build-3ds/supertux/supertux2.elf" "$ROOT/build-3ds/supertux2.3dsx" \
   --smdh="$ROOT/build-3ds/supertux2.smdh" --romfs="$ROOT/build-3ds/romfs" &&
