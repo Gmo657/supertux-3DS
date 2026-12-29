@@ -21,8 +21,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Installer Pillow, ffmpeg et un compilateur (images, son, outils CIA)
-        run: apt-get update -qq && apt-get install -y -qq python3-pil ffmpeg g++ make
+      - name: Installer Pillow et ffmpeg (images et son)
+        run: apt-get update -qq && apt-get install -y -qq python3-pil ffmpeg
       - name: Compiler
         shell: bash
         run: |
@@ -39,17 +39,6 @@ jobs:
           name: supertux-3dsx
           path: build-3ds/supertux2.3dsx
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: supertux-cia
-          path: build-3ds/supertux2.cia
-
-      # Même exécutable et mêmes réglages que la CIA, lisible par l'émulateur.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: supertux-cxi
-          path: build-3ds/supertux2.cxi
-
   emulateur:
     needs: build
     if: github.event_name == 'pull_request'
@@ -58,11 +47,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: supertux-cxi
+          name: supertux-3dsx
       - name: Démarrer le jeu dans Azahar
         env:
           GH_TOKEN: ${{ github.token }}
-        run: port/3ds/emulate.sh supertux2.cxi 2>&1 | tee emulateur.log
+        run: port/3ds/emulate.sh supertux2.3dsx 2>&1 | tee emulateur.log
       - name: Publier le résultat dans la pull request
         if: always()
         env:
