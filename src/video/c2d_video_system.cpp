@@ -514,9 +514,18 @@ void draw_blue_background()
   C2D_DrawRectangle(0.0f, 0.0f, 0.0f, 320.0f, 240.0f, top, top, bottom, bottom);
 }
 
+/** La police de la console, sans laquelle tout texte citro2d plante. */
+bool has_system_font()
+{
+  static const bool loaded = R_SUCCEEDED(fontEnsureMapped());
+  return loaded;
+}
+
 /** Une ligne centrée, rétrécie si elle dépasse de l'écran du bas. */
 void draw_bottom_text(C2D_TextBuf buffer, const char* string, float y, float size)
 {
+  if (!buffer)
+    return;
   C2D_Text text;
   C2D_TextParse(&text, buffer, string);
   C2D_TextOptimize(&text);
@@ -530,6 +539,8 @@ void draw_bottom_text(C2D_TextBuf buffer, const char* string, float y, float siz
 
 void show_loading_screen()
 {
+  if (!has_system_font())
+    return;
   C3D_RenderTarget* bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
   C2D_TextBuf buffer = C2D_TextBufNew(128);
   C2D_Text text;
@@ -567,7 +578,7 @@ public:
       throw std::runtime_error("citro2d : écran indisponible");
   }
 
-  ~C2DRenderer() override { C2D_TextBufDelete(m_text); }
+  ~C2DRenderer() override { if (m_text) C2D_TextBufDelete(m_text); }
 
   void start_draw() override
   {
@@ -670,7 +681,8 @@ private:
                   Rectf(Vector(60.0f, 16.0f), Sizef(200.0f, 120.0f)), NO_FLIP, 0.0f, tint, false);
     }
 
-    C2D_TextBufClear(m_text);
+    if (m_text)
+      C2D_TextBufClear(m_text);
     if (!title.empty())
       draw_bottom_text(m_text, title.c_str(), 160.0f, 0.7f);
     if (!coins.empty())
@@ -680,7 +692,7 @@ private:
 
 private:
   TexturePtr m_logo;
-  C2D_TextBuf m_text = C2D_TextBufNew(256);
+  C2D_TextBuf m_text = has_system_font() ? C2D_TextBufNew(256) : nullptr;
   u64 m_since = 0;
   int m_frames = 0;
   int m_fps = 0;
