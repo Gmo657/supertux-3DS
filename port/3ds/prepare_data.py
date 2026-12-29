@@ -5,6 +5,8 @@ Copie data/, ré-encode le son en mono 22 kHz (moins de place et de calcul) et
 réduit de moitié les images de data/images. La liste des images réduites est écrite dans
 images/halved.txt : le jeu continue ainsi à raisonner en taille d'origine.
 Les images de largeur ou hauteur impaire sont gardées telles quelles.
+Toutes sont ensuite enregistrées en QOI, bien plus rapide à décoder que le PNG
+sur 3DS. Elles gardent leur nom en .png : SDL_image reconnaît le contenu.
 
 usage : prepare_data.py data_source dossier_de_sortie
 """
@@ -25,6 +27,13 @@ def shrink_audio(path):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-vn", "-map_metadata", "-1",
                     "-fflags", "+bitexact", "-ac", "1", "-ar", "22050", "-c:a", *codec, str(tmp)],
                    check=True)
+    tmp.replace(path)
+
+
+def to_qoi(path):
+    tmp = path.with_name(path.stem + ".tmp.qoi")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-pix_fmt", "rgba",
+                    "-frames:v", "1", "-c:v", "qoi", "-f", "image2", str(tmp)], check=True)
     tmp.replace(path)
 
 src, out = Path(sys.argv[1]), Path(sys.argv[2])
@@ -54,3 +63,8 @@ with Image.open(src / "images/engine/menu/logo_3ds.png") as logo:
 
 (out / "images" / "halved.txt").write_text("".join(p + "\n" for p in halved))
 print(f"{len(halved)} images réduites")
+
+images = sorted(out.rglob("*.png"))
+with ThreadPoolExecutor() as pool:
+    list(pool.map(to_qoi, images))
+print(f"{len(images)} images en QOI")

@@ -128,13 +128,15 @@ TextureManager::get_image_size(const std::string& filename)
   unsigned char header[24];
   const bool read = PHYSFS_readBytes(file, header, sizeof(header)) == sizeof(header);
   PHYSFS_close(file);
-  if (!read || header[0] != 0x89 || header[1] != 'P')
+  // PNG, ou QOI (les données de la 3DS) : la taille n'est pas au même endroit.
+  const bool qoi = read && header[0] == 'q' && header[1] == 'o' && header[2] == 'i' && header[3] == 'f';
+  if (!read || (!qoi && (header[0] != 0x89 || header[1] != 'P')))
     return std::nullopt;
   const auto number = [&header](int i) {
     return (header[i] << 24) | (header[i + 1] << 16) | (header[i + 2] << 8) | header[i + 3];
   };
   const int scale = is_halved(path) ? 2 : 1;
-  return Size(number(16) * scale, number(20) * scale);
+  return Size(number(qoi ? 4 : 16) * scale, number(qoi ? 8 : 20) * scale);
 }
 
 const std::string TextureManager::s_dummy_texture = "images/engine/missing.png";
