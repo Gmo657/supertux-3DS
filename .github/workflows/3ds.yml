@@ -3,8 +3,10 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [3ds]
+  # Une nouvelle version dans port/3ds/VERSION, fusionnée dans 3ds, publie une release.
   push:
-    tags: ['3ds-v*'] # publie une release
+    branches: [3ds]
+    paths: [port/3ds/VERSION]
 
 # Une seule compilation à la fois par branche : la plus récente remplace l'ancienne.
 concurrency:
@@ -101,7 +103,7 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/3ds-v')
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -119,6 +121,7 @@ jobs:
         run: |
           mv supertux2.cia SuperTux-3DS.cia
           mv supertux2.3dsx SuperTux-3DS.3dsx
-          gh release create "$GITHUB_REF_NAME" SuperTux-3DS.cia SuperTux-3DS.3dsx \
-            --repo "$GITHUB_REPOSITORY" --title "SuperTux 3DS ${GITHUB_REF_NAME#3ds-v}" \
+          version=$(cat port/3ds/VERSION)
+          gh release create "3ds-v$version" SuperTux-3DS.cia SuperTux-3DS.3dsx \
+            --repo "$GITHUB_REPOSITORY" --title "SuperTux 3DS $version" --target "$GITHUB_SHA" \
             --notes-file port/3ds/RELEASE_NOTES.md
