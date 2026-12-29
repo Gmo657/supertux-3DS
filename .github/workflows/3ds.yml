@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [3ds]
+  push:
+    tags: ['3ds-v*'] # publie une release
 
 # Une seule compilation à la fois par branche : la plus récente remplace l'ancienne.
 concurrency:
@@ -96,3 +98,27 @@ jobs:
             echo '```'
           } > commentaire.md
           gh pr comment ${{ github.event.pull_request.number }} --repo "$GITHUB_REPOSITORY" --body-file commentaire.md
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/3ds-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: supertux-cia
+      - uses: actions/download-artifact@v4
+        with:
+          name: supertux-3dsx
+      - name: Publier la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv supertux2.cia SuperTux-3DS.cia
+          mv supertux2.3dsx SuperTux-3DS.3dsx
+          gh release create "$GITHUB_REF_NAME" SuperTux-3DS.cia SuperTux-3DS.3dsx \
+            --repo "$GITHUB_REPOSITORY" --title "SuperTux 3DS ${GITHUB_REF_NAME#3ds-v}" \
+            --notes-file port/3ds/RELEASE_NOTES.md
