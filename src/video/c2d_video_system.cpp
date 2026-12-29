@@ -34,7 +34,9 @@
 #include "video/renderer.hpp"
 #include "video/sdl_surface_ptr.hpp"
 #include "video/texture.hpp"
+#include "video/surface.hpp"
 #include "video/texture_manager.hpp"
+#include "video/ttf_surface_manager.hpp"
 #include "worldmap/worldmap.hpp"
 
 namespace {
@@ -44,6 +46,7 @@ constexpr int MAX_SIZE = 1024; // limite de la puce graphique
 /** Textures à libérer une fois que la puce a fini l'image en cours. */
 std::vector<C3D_Tex> s_garbage;
 int s_failed_textures = 0;
+bool s_memory_full = false; // une texture vient d'être refusée
 bool s_in_frame = false;
 u64 s_upload_ms = 0;
 
@@ -53,6 +56,14 @@ void free_garbage()
   for (auto& tex : s_garbage)
     C3D_TexDelete(&tex);
   s_garbage.clear();
+}
+
+/** Attend la puce graphique, puis libère les textures abandonnées. */
+void collect_garbage()
+{
+  C3D_FrameBegin(0); // ne rend la main qu'une fois le dessin précédent fini
+  free_garbage();
+  C3D_FrameEnd(0);
 }
 
 int next_pow2(int n)
@@ -159,12 +170,12 @@ private:
     {
       // Pendant un chargement, aucune image n'est dessinée : les textures
       // abandonnées s'accumulent. On les libère et on réessaie.
-      C3D_FrameSync();
-      free_garbage();
+      collect_garbage();
       ok = C3D_TexInit(&chunk.tex, static_cast<u16>(tw), static_cast<u16>(th), format);
     }
     if (!ok)
     {
+      s_memory_full = true;
       if (s_failed_textures++ == 0)
       {
         char text[96];
@@ -522,7 +533,7 @@ void show_loading_screen()
   C3D_RenderTarget* bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
   C2D_TextBuf buffer = C2D_TextBufNew(128);
   C2D_Text text;
-  C2D_TextParse(&text, buffer, "SuperTux 3DS\n\nChargement, patientez...");
+  C2D_TextParse(&text, buffer, "SuperTux 3DS\n\nLoading, please wait...");
   C2D_TextOptimize(&text);
   for (int i = 0; i < 2; ++i) // les deux tampons de l'écran
   {
@@ -624,13 +635,13 @@ private:
     }
     else if (auto* map = dynamic_cast<worldmap::WorldMap*>(screen))
     {
-      title = "Carte du monde";
+      title = "World Map";
       savegame = &map->get_savegame();
     }
     if (savegame)
-      coins = "Pièces : " +
+      coins = "Coins: " +
         std::to_string(const_cast<Savegame*>(savegame)->get_player_status().coins);
-    const std::string speed = std::to_string(m_fps) + " images/s";
+    const std::string speed = std::to_string(m_fps) + " FPS";
 
     // L'écran du bas n'est redessiné que s'il change (deux fois : il a deux
     // tampons). Le reste du temps, la console ne fait rien pour lui.
@@ -735,6 +746,27 @@ C2DVideoSystem::flip()
 {
   C3D_FrameEnd(0);
   s_in_frame = false;
+
+  // Mémoire graphique pleine : on rend les tuiles et les textes en réserve. Ce
+  // qui est à l'écran se recharge à l'image suivante.
+  static u64 last_cleanup = 0;
+  if ((s_memory_full || linearSpaceFree() < 3 * 1024 * 1024) && osGetTime() - last_cleanup > 3000)
+  {
+    last_cleanup = osGetTime();
+    s_memory_full = false;
+    Surface::unload_lazy();
+    if (TTFSurfaceManager::current())
+      TTFSurfaceManager::current()->clear_cache();
+    collect_garbage();
+    static int cleanups = 0;
+    if (++cleanups <= 20)
+    {
+      char text[96];
+      std::snprintf(text, sizeof(text), "mémoire graphique pleine : %lu Ko libres après ménage",
+                    static_cast<unsigned long>(linearSpaceFree() / 1024));
+      trace_3ds(text, SDL_GetTicks());
+    }
+  }
 
   static int frames = 0;
   if (++frames == 1 || frames == 300)

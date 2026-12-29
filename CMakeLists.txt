@@ -558,4 +558,8 @@ mark_as_advanced(
 
 if(NINTENDO_3DS)
   target_link_libraries(supertux2 PUBLIC citro2d citro3d ctru png z m)
+  target_sources(supertux2 PRIVATE ${CMAKE_SOURCE_DIR}/port/3ds/heaps.c)
+  target_link_options(supertux2 PRIVATE -Wl,--wrap=__system_allocateHeaps)
+  # --wrap et l'optimisation à l'édition des liens s'entendent mal.
+  set_source_files_properties(${CMAKE_SOURCE_DIR}/port/3ds/heaps.c PROPERTIES COMPILE_OPTIONS -fno-lto)
 endif()

@@ -38,6 +38,9 @@ public:
   static SurfacePtr from_file(const std::string& filename, const std::optional<Rect>& rect = std::nullopt);
   /** Sur 3DS : l'image n'est décodée qu'au premier get_texture(). */
   static SurfacePtr from_file_lazy(const std::string& filename, const std::optional<Rect>& rect = std::nullopt);
+  /** 3DS : libère les images chargées à la demande ; elles reviennent au besoin.
+      À n'appeler qu'entre deux images (aucun dessin en attente). */
+  static void unload_lazy();
   static SurfacePtr from_reader(const ReaderMapping& mapping, const std::optional<Rect>& rect = std::nullopt, const std::string& filename = "");
 
 private:
