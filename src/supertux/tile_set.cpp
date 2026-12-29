@@ -14,6 +14,10 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#ifdef __3DS__
+#include <SDL.h>
+#include "port/trace_3ds.hpp"
+#endif
 #include "supertux/tile_set.hpp"
 
 #include "editor/editor.hpp"
@@ -39,7 +43,13 @@ TileSet::from_file(const std::string& filename)
   auto tileset = std::make_unique<TileSet>(filename);
 
   TileSetParser parser(*tileset, filename);
+#ifdef __3DS__
+  trace_3ds("liste des tuiles : début", SDL_GetTicks());
+#endif
   parser.parse();
+#ifdef __3DS__
+  trace_3ds("liste des tuiles : fin", SDL_GetTicks());
+#endif
 
   tileset->print_debug_info();
 

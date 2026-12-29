@@ -22,6 +22,8 @@ touch "$DATA/sdmc/3ds/dspfirm.cdc"
 Xvfb :9 -screen 0 1280x960x24 >/dev/null 2>&1 &
 export DISPLAY=:9 LIBGL_ALWAYS_SOFTWARE=1 APPIMAGE_EXTRACT_AND_RUN=1
 
+capture() { import -window root -resize 640x480 -quality 45 "$1.jpg"; }
+
 essai() { # nom niveau
   echo "== Essai : $1"
   rm -f "$SD/niveau.txt" "$SD/etapes.txt"
@@ -32,12 +34,15 @@ essai() { # nom niveau
   # puis avancer vers la droite.
   if [ -n "$2" ]; then
     xdotool mousemove 640 400 click 1
+    capture "$1-1-intro"
     xdotool keydown a; sleep 0.5; xdotool keyup a; sleep 6
+    capture "$1-2-depart"
     xdotool keydown Right; sleep 2; xdotool keyup Right; sleep 1
+    capture "$1-3-apres"
     sleep 15
   fi
   cat "$SD/etapes.txt" 2>/dev/null || echo "(pas de etapes.txt)"
-  import -window root -resize 640x480 -quality 45 "$1.jpg"
+  capture "$1"
   pgrep -f azahar >/dev/null || echo "l'émulateur s'est arrêté"
   pkill -f -i azahar; sleep 5
 }

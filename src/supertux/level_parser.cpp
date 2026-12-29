@@ -14,6 +14,10 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#ifdef __3DS__
+#include <SDL.h>
+#include "port/trace_3ds.hpp"
+#endif
 #include "supertux/level_parser.hpp"
 
 #include <physfs.h>
@@ -68,7 +72,13 @@ LevelParser::from_file(const std::string& filename, bool worldmap, bool editable
 {
   auto level = std::make_unique<Level>(worldmap);
   LevelParser parser(*level, worldmap, editable);
+#ifdef __3DS__
+  trace_3ds("niveau : début", SDL_GetTicks());
+#endif
   parser.load(filename);
+#ifdef __3DS__
+  trace_3ds("niveau : fin", SDL_GetTicks());
+#endif
   return level;
 }
 
