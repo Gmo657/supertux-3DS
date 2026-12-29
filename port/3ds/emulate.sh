@@ -1,6 +1,6 @@
 #!/bin/bash
-# Lance le .3dsx dans l'émulateur Azahar (sur GitHub Actions) et relève les étapes.
-# usage : emulate.sh fichier.3dsx
+# Lance le jeu (.cxi ou .3dsx) dans l'émulateur Azahar (sur GitHub Actions) et relève les étapes.
+# usage : emulate.sh fichier.cxi
 set -u
 GAME=$(realpath "$1")
 sudo apt-get update -qq
