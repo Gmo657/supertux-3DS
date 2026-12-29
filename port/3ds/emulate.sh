@@ -28,7 +28,8 @@ essai() { # nom niveau
   echo "== Essai : $1"
   rm -f "$SD/niveau.txt" "$SD/etapes.txt"
   [ -n "$2" ] && echo "$2" > "$SD/niveau.txt"
-  "./$APP" "$GAME" > emu.log 2>&1 &
+  setsid "./$APP" "$GAME" > emu.log 2>&1 &
+  local emu=$!
   sleep 130
   # Appuyer sur A (touche « a » d'Azahar) pour passer l'écran de titre du niveau,
   # puis avancer vers la droite.
@@ -44,7 +45,8 @@ essai() { # nom niveau
   cat "$SD/etapes.txt" 2>/dev/null || echo "(pas de etapes.txt)"
   capture "$1"
   pgrep -f azahar >/dev/null || echo "l'émulateur s'est arrêté"
-  pkill -f -i azahar; sleep 5
+  # Tout le groupe : sinon l'essai précédent tourne encore et fausse les mesures.
+  kill -- -"$emu" 2>/dev/null; pkill -f -i azahar; sleep 5
 }
 essai menu ""
 essai niveau /levels/world1/23rd_airborne.stl

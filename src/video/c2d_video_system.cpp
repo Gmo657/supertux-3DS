@@ -600,6 +600,50 @@ private:
   /** Logo, niveau en cours, pièces et images par seconde. */
   void draw_bottom_screen()
   {
+    ++m_frames;
+    const u64 now = osGetTime();
+    if (now - m_since >= 1000)
+    {
+      m_fps = static_cast<int>(m_frames * 1000 / (now - m_since));
+      m_frames = 0;
+      m_since = now;
+    }
+
+    const ScreenManager* screens = ScreenManager::current();
+    Screen* screen = nullptr;
+    if (screens && !const_cast<ScreenManager*>(screens)->get_screen_stack().empty())
+      screen = const_cast<ScreenManager*>(screens)->get_screen_stack().back().get();
+
+    std::string title;
+    std::string coins;
+    const Savegame* savegame = nullptr;
+    if (auto* session = dynamic_cast<GameSession*>(screen))
+    {
+      title = session->get_current_level().get_name();
+      savegame = &session->get_savegame();
+    }
+    else if (auto* map = dynamic_cast<worldmap::WorldMap*>(screen))
+    {
+      title = "Carte du monde";
+      savegame = &map->get_savegame();
+    }
+    if (savegame)
+      coins = "Pièces : " +
+        std::to_string(const_cast<Savegame*>(savegame)->get_player_status().coins);
+    const std::string speed = std::to_string(m_fps) + " images/s";
+
+    // L'écran du bas n'est redessiné que s'il change (deux fois : il a deux
+    // tampons). Le reste du temps, la console ne fait rien pour lui.
+    const std::string content = title + '\n' + coins + '\n' + speed;
+    if (content != m_content)
+    {
+      m_content = content;
+      m_redraw = 2;
+    }
+    if (m_redraw == 0)
+      return;
+    --m_redraw;
+
     C2D_TargetClear(m_bottom, C2D_Color32(24, 70, 150, 255));
     C2D_SceneBegin(m_bottom);
     C2D_ViewReset();
@@ -615,41 +659,12 @@ private:
                   Rectf(Vector(60.0f, 16.0f), Sizef(200.0f, 120.0f)), NO_FLIP, 0.0f, tint, false);
     }
 
-    ++m_frames;
-    const u64 now = osGetTime();
-    if (now - m_since >= 1000)
-    {
-      m_fps = static_cast<int>(m_frames * 1000 / (now - m_since));
-      m_frames = 0;
-      m_since = now;
-    }
-
     C2D_TextBufClear(m_text);
-    const ScreenManager* screens = ScreenManager::current();
-    Screen* screen = nullptr;
-    if (screens && !const_cast<ScreenManager*>(screens)->get_screen_stack().empty())
-      screen = const_cast<ScreenManager*>(screens)->get_screen_stack().back().get();
-
-    char line[96];
-    const Savegame* savegame = nullptr;
-    if (auto* session = dynamic_cast<GameSession*>(screen))
-    {
-      draw_bottom_text(m_text, session->get_current_level().get_name().c_str(), 160.0f, 0.7f);
-      savegame = &session->get_savegame();
-    }
-    else if (auto* map = dynamic_cast<worldmap::WorldMap*>(screen))
-    {
-      draw_bottom_text(m_text, "Carte du monde", 160.0f, 0.7f);
-      savegame = &map->get_savegame();
-    }
-    if (savegame)
-    {
-      std::snprintf(line, sizeof(line), "Pièces : %d",
-                    const_cast<Savegame*>(savegame)->get_player_status().coins);
-      draw_bottom_text(m_text, line, 186.0f, 0.6f);
-    }
-    std::snprintf(line, sizeof(line), "%d images/s", m_fps);
-    draw_bottom_text(m_text, line, 220.0f, 0.4f);
+    if (!title.empty())
+      draw_bottom_text(m_text, title.c_str(), 160.0f, 0.7f);
+    if (!coins.empty())
+      draw_bottom_text(m_text, coins.c_str(), 186.0f, 0.6f);
+    draw_bottom_text(m_text, speed.c_str(), 220.0f, 0.4f);
   }
 
 private:
@@ -658,6 +673,8 @@ private:
   u64 m_since = 0;
   int m_frames = 0;
   int m_fps = 0;
+  std::string m_content;
+  int m_redraw = 2;
   C2DVideoSystem& m_video;
   C3D_RenderTarget* m_target;
   C3D_RenderTarget* m_bottom;

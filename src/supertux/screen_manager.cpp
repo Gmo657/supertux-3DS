@@ -668,6 +668,11 @@ void ScreenManager::loop_iter()
     steps = std::min<int>(steps, max_steps_per_frame);
   }
 
+#ifdef __3DS__
+  static Uint64 logic_time = 0, draw_time = 0;
+  const Uint64 logic_start = SDL_GetPerformanceCounter();
+#endif
+
   for (int i = 0; i < steps; ++i) {
     // Perform a logical game step; seconds_per_step is set to a fixed value
     // so that the game is deterministic.
@@ -688,9 +693,14 @@ void ScreenManager::loop_iter()
   if (((steps > 0 && !m_screen_stack.empty())
       || always_draw) && m_actions.empty() || m_screen_fade) {
     // Draw a frame
+#ifdef __3DS__
+    const Uint64 draw_start = SDL_GetPerformanceCounter();
+    logic_time += draw_start - logic_start;
+#endif
     Compositor compositor(m_video_system, g_config->frame_prediction ? time_offset : 0.0f);
     draw(compositor, *m_fps_statistics);
 #ifdef __3DS__
+    draw_time += SDL_GetPerformanceCounter() - draw_start;
     static int frames = 0;
     ++frames;
     if (frames == 1 || frames == 60 || frames == 300 || frames == 600)
@@ -698,6 +708,17 @@ void ScreenManager::loop_iter()
       char text[32];
       std::snprintf(text, sizeof(text), "boucle : image %d", frames);
       trace_3ds(text, SDL_GetTicks());
+    }
+    // Coût moyen par image, toutes les dix secondes environ (cinq minutes au
+    // plus). Le dessin comprend l'attente de la puce graphique et de l'écran.
+    if (frames % 600 == 0 && frames <= 18000)
+    {
+      const double ms = 1000.0 / SDL_GetPerformanceFrequency() / 600;
+      char text[80];
+      std::snprintf(text, sizeof(text), "par image : logique %.1f ms, dessin %.1f ms",
+                    logic_time * ms, draw_time * ms);
+      trace_3ds(text, SDL_GetTicks());
+      logic_time = draw_time = 0;
     }
 #endif
     m_fps_statistics->report_frame();
