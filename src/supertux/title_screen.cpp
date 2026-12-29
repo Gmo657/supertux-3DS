@@ -50,7 +50,9 @@ TitleScreen::TitleScreen(Savegame& savegame, bool christmas) :
   m_savegame(savegame),
   m_christmas(christmas),
   m_logo(Surface::from_file("images/engine/menu/" + std::string(
-#ifdef IS_SUPERTUX_RELEASE
+#ifdef __3DS__
+    "logo_3ds.png"
+#elif defined(IS_SUPERTUX_RELEASE)
     "logo.png"
 #else
     "logo_dev.png"
@@ -197,6 +199,13 @@ TitleScreen::draw(Compositor& compositor)
   m_logo_opacity = math::clamp<float>(m_logo_opacity, 0.0, 1.0);
 
   context.set_alpha(m_logo_opacity);
+#ifdef __3DS__
+  // Écran de 800×480 (affiché à moitié) : le titre tient entier au-dessus du
+  // menu, sans bonnet de Noël ni mentions par-dessus.
+  context.color().draw_surface(m_logo,
+                               Vector(context.get_width() / 2 - static_cast<float>(m_logo->get_width()) / 2, 16.f),
+                               LAYER_GUI + 1);
+#else
   context.color().draw_surface(m_logo,
                                Vector(context.get_width() / 2 - static_cast<float>(m_logo->get_width()) / 2,
                                       context.get_height() / 2 - static_cast<float>(m_logo->get_height()) / 2 - 200.f),
@@ -208,10 +217,16 @@ TitleScreen::draw(Compositor& compositor)
                                         context.get_height() / 2 - static_cast<float>(m_santahat->get_height()) / 2 - 255.f),
                                  LAYER_GUI + 2);
   }
+#endif
   context.set_alpha(1.0);
 
   context.color().draw_surface_scaled(m_frame, context.get_rect(), LAYER_GUI + 3);
 
+#ifdef __3DS__
+  context.color().draw_text(Resources::small_font, "SuperTux " PACKAGE_VERSION,
+                            Vector(20.0f, context.get_height() - 36.0f),
+                            ALIGN_LEFT, LAYER_GUI + 4);
+#else
   context.color().draw_text(Resources::small_font,
                             m_copyright_text,
                             Vector(5.0f, context.get_height() - 50.0f),
@@ -222,6 +237,7 @@ TitleScreen::draw(Compositor& compositor)
                             Vector(context.get_width() - 5.0f,
                                    context.get_height() - 14.0f),
                             ALIGN_RIGHT, LAYER_GUI + 4);
+#endif
 }
 
 void

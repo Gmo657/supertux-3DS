@@ -52,6 +52,12 @@ bool MainMenu::s_shown_initial_dialogs = false;
 MainMenu::MainMenu()
 {
   add_entry(MNID_WORLDSET_STORY, _("Start Game"));
+#ifdef __3DS__
+  // Version 3DS : le jeu de base seulement (ni niveaux en plus, ni add-ons,
+  // ni éditeur).
+  add_submenu(_("Options"), MenuStorage::OPTIONS_MENU);
+  add_entry(MNID_CREDITS, _("Credits"));
+#else
   add_entry(MNID_WORLDSET_CONTRIB, _("Contrib Levels"));
   // TODO: Manage to build OpenSSL for Emscripten so we can build CURL so we can
   //       build the add-ons so we can re-enable them.
@@ -69,6 +75,7 @@ MainMenu::MainMenu()
 #if !defined(STEAM_BUILD) && !defined(GOOGLE_PLAY)
   // Links to external purchases are not allowed on Steam or Google Play, including donations
   add_entry(MNID_DONATE, _("Donate"));
+#endif
 #endif
 #ifndef REMOVE_QUIT_BUTTON
   add_entry(MNID_QUITMAINMENU, _("Quit"));

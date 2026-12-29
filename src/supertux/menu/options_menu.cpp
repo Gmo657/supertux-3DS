@@ -88,8 +88,10 @@ OptionsMenu::refresh()
         add_submenu(_("Select Language"), MenuStorage::LANGUAGE_MENU)
           .set_help(_("Select a different language to display text in"));
 
+#ifndef __3DS__ // rien à télécharger sur 3DS
         add_submenu(_("Language Packs"), MenuStorage::LANGPACK_MENU)
           .set_help(_("Language packs contain up-to-date translations"));
+#endif
       }
 
       break;
