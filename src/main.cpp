@@ -58,7 +58,7 @@ int main(int argc, char** argv)
   // Pas de terminal : les messages vont dans un fichier.
   freopen("sdmc:/3ds/supertux2/log.txt", "w", stdout);
   freopen("sdmc:/3ds/supertux2/log.txt", "a", stderr);
-  setvbuf(stdout, nullptr, _IONBF, 0);
+  setvbuf(stdout, nullptr, _IOLBF, 512); // écrit ligne par ligne
   setvbuf(stderr, nullptr, _IONBF, 0);
 
   static char name[] = "sdmc:/3ds/supertux2.3dsx";

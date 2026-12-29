@@ -181,6 +181,9 @@ Config::load()
   config_mapping.get("show_game_timer", show_game_timer);
   config_mapping.get("camera_peek_multiplier", camera_peek_multiplier);
   config_mapping.get("developer", developer_mode);
+#ifdef __3DS__
+  developer_mode = false;
+#endif
   config_mapping.get("confirmation_dialog", confirmation_dialog);
   config_mapping.get("pause_on_focusloss", pause_on_focusloss);
   config_mapping.get("custom_mouse_cursor", custom_mouse_cursor);
@@ -335,6 +338,9 @@ Config::load()
 
     config_video_mapping->get("magnification", magnification);
     config_video_mapping->get("fancy_gfx", fancy_gfx);
+#ifdef __3DS__
+  fancy_gfx = false; // effets trop lourds pour la 3DS
+#endif
     config_video_mapping->get("prefer_wayland", prefer_wayland);
     config_video_mapping->get("max_viewport", max_viewport);
 

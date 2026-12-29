@@ -76,6 +76,13 @@ Tile::Tile(const std::vector<SurfacePtr>& images,
 }
 
 void
+Tile::preload() const
+{
+  for (const auto& image : m_images)
+    image->get_texture();
+}
+
+void
 Tile::draw(Canvas& canvas, const Vector& pos, int z_pos, const Color& color) const
 {
   if (draw_editor_images && m_editor_images.size() > 0) {

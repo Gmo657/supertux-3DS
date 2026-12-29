@@ -118,6 +118,25 @@ bool is_halved(const std::string& filename)
 
 } // namespace
 
+std::optional<Size>
+TextureManager::get_image_size(const std::string& filename)
+{
+  const std::string path = FileSystem::normalize(filename);
+  PHYSFS_File* file = PHYSFS_openRead(path.c_str());
+  if (!file)
+    return std::nullopt;
+  unsigned char header[24];
+  const bool read = PHYSFS_readBytes(file, header, sizeof(header)) == sizeof(header);
+  PHYSFS_close(file);
+  if (!read || header[0] != 0x89 || header[1] != 'P')
+    return std::nullopt;
+  const auto number = [&header](int i) {
+    return (header[i] << 24) | (header[i + 1] << 16) | (header[i + 2] << 8) | header[i + 3];
+  };
+  const int scale = is_halved(path) ? 2 : 1;
+  return Size(number(16) * scale, number(20) * scale);
+}
+
 const std::string TextureManager::s_dummy_texture = "images/engine/missing.png";
 
 TextureManager::TextureManager() :

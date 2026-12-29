@@ -16,6 +16,8 @@
 
 #include "object/tilemap.hpp"
 
+#include <set>
+
 #include <tuple>
 
 #include <simplesquirrel/class.hpp>
@@ -159,6 +161,11 @@ TileMap::TileMap(const TileSet *tileset_, const ReaderMapping& reader) :
   update_effective_solid(false);
 
   parse_tiles(reader);
+#ifdef __3DS__
+  // Les tuiles de ce niveau sont chargées maintenant, pour éviter les à-coups.
+  for (const uint32_t id : std::set<uint32_t>(m_tiles.begin(), m_tiles.end()))
+    m_tileset->get(id).preload();
+#endif
 }
 
 void

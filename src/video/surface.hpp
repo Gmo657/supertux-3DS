@@ -36,6 +36,8 @@ class Surface final
 public:
   static SurfacePtr from_texture(const TexturePtr& texture);
   static SurfacePtr from_file(const std::string& filename, const std::optional<Rect>& rect = std::nullopt);
+  /** Sur 3DS : l'image n'est décodée qu'au premier get_texture(). */
+  static SurfacePtr from_file_lazy(const std::string& filename, const std::optional<Rect>& rect = std::nullopt);
   static SurfacePtr from_reader(const ReaderMapping& mapping, const std::optional<Rect>& rect = std::nullopt, const std::string& filename = "");
 
 private:
@@ -57,7 +59,12 @@ public:
   inline const std::string& get_filename() const { return m_source_filename; }
 
 private:
-  const TexturePtr m_diffuse_texture;
+  Surface(const std::string& lazy_file, const std::optional<Rect>& lazy_rect, const Rect& region, Flip flip);
+
+private:
+  mutable TexturePtr m_diffuse_texture;
+  std::string m_lazy_file;
+  std::optional<Rect> m_lazy_rect;
   const TexturePtr m_displacement_texture;
   const Rect m_region;
   const Flip m_flip;

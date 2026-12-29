@@ -47,5 +47,10 @@ for path in sorted((out / "images").rglob("*.png")):
     small.convert("RGBA").save(path)
     halved.append(path.relative_to(out).as_posix())
 
+# Logo de l'écran du bas : affiché pixel pour pixel, donc hors de halved.txt.
+with Image.open(src / "images/engine/menu/logo_3ds.png") as logo:
+    logo.convert("RGBa").resize((200, 120), Image.LANCZOS).convert("RGBA").save(
+        out / "images/engine/menu/logo_bas.png")
+
 (out / "images" / "halved.txt").write_text("".join(p + "\n" for p in halved))
 print(f"{len(halved)} images réduites")

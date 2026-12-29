@@ -109,8 +109,8 @@ void RainParticleSystem::set_amount(float amount)
   // Don't spawn too many particles to avoid destroying the player's computer
   float real_amount = math::clamp(amount, min_amount, max_amount);
 
-  int old_raindropcount = static_cast<int>(virtual_width*m_current_real_amount/6.0f);
-  int new_raindropcount = static_cast<int>(virtual_width*real_amount/6.0f);
+  int old_raindropcount = static_cast<int>(virtual_width*m_current_real_amount/RAIN_SPACING);
+  int new_raindropcount = static_cast<int>(virtual_width*real_amount/RAIN_SPACING);
   int delta = new_raindropcount - old_raindropcount;
 
   if (delta > 0) {
@@ -260,6 +260,12 @@ void RainParticleSystem::fade_amount(float new_amount, float fade_time)
   m_target_amount = new_amount;
   m_amount_fade_time_remaining = fade_time;
 }
+
+#ifdef __3DS__
+static const float RAIN_SPACING = 12.0f; // deux fois moins de gouttes
+#else
+static const float RAIN_SPACING = 6.0f;
+#endif
 
 void
 RainParticleSystem::fade_angle(float angle, float time, const std::string& ease)
