@@ -18,8 +18,9 @@ git -C "$B/src/bannertool" checkout -q 734d33be79fd3f8c29c6296158f06ac7c5ca9dcb
     ./*.cpp 3ds/*.cpp pc/*.cpp -o ../bannertool)
 BANNERTOOL=$B/src/bannertool/bannertool
 
-python3 "$ROOT/port/3ds/make_banner.py" "$ROOT/data/images/engine/menu/logo_3ds.png" "$B/banner.png"
-ffmpeg -v error -y -f lavfi -i anullsrc=r=22050:cl=mono -t 1 -c:a pcm_s16le "$B/banner.wav"
+# Petite fanfare du jeu, jouée quand on sélectionne la bannière (3 s au plus).
+ffmpeg -v error -y -i "$ROOT/data/sounds/welldone.ogg" -t 2.9 -af afade=t=out:st=2.4:d=0.5 \
+  -ar 22050 -ac 2 -c:a pcm_s16le "$B/banner.wav"
 "$BANNERTOOL" makebanner -i "$B/banner.png" -a "$B/banner.wav" -o "$B/banner.bnr"
 
 common=(-rsf "$ROOT/port/3ds/cia.rsf" -target t -exefslogo -elf "$B/supertux/supertux2.elf"

@@ -22,7 +22,8 @@ touch "$DATA/sdmc/3ds/dspfirm.cdc"
 Xvfb :9 -screen 0 1280x960x24 >/dev/null 2>&1 &
 export DISPLAY=:9 LIBGL_ALWAYS_SOFTWARE=1 APPIMAGE_EXTRACT_AND_RUN=1
 
-capture() { import -window root -resize 640x480 -quality 45 "$1.jpg"; }
+# Les deux écrans seuls, en pleine résolution (ils servent aussi au README).
+capture() { import -window root -crop 420x500+430+225 -quality 80 "$1.jpg"; }
 
 essai() { # nom niveau
   echo "== Essai : $1"
@@ -42,8 +43,7 @@ essai() { # nom niveau
     capture "$1-3-apres"
     sleep 15
     xdotool keydown m; sleep 0.5; xdotool keyup m; sleep 3
-    # Pleine résolution, écrans seuls, pour juger les textures et les textes.
-    import -window root -crop 420x500+430+225 -quality 55 "$1-4-pause.jpg"
+    capture "$1-4-pause"
   fi
   cat "$SD/etapes.txt" 2>/dev/null || echo "(pas de etapes.txt)"
   capture "$1"
