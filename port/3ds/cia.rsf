@@ -22,7 +22,7 @@ AccessControlInfo:
   CoreVersion             : 2
   DescVersion             : 2
   ReleaseKernelMajor      : "02"
-  ReleaseKernelMinor      : "33"
+  ReleaseKernelMinor      : "44"   # 2.44 : organisation récente de la mémoire graphique (New 3DS)
   UseExtSaveData          : false
   FileSystemAccess:
    - DirectSdmc

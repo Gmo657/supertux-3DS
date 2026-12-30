@@ -11,6 +11,7 @@
 #include "video/c2d_video_system.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <optional>
@@ -19,6 +20,7 @@
 
 #include "math/util.hpp"
 #include "port/trace_3ds.hpp"
+#include "../../port/3ds/font5x7.h"
 #include "supertux/game_session.hpp"
 #include "supertux/gameconfig.hpp"
 #include "supertux/level.hpp"
@@ -514,27 +516,31 @@ void draw_blue_background()
   C2D_DrawRectangle(0.0f, 0.0f, 0.0f, 320.0f, 240.0f, top, top, bottom, bottom);
 }
 
-/** Une ligne centrée, rétrécie si elle dépasse de l'écran du bas. */
-void draw_bottom_text(C2D_TextBuf buffer, const char* string, float y, float size)
+/** Une ligne centrée, en majuscules, rétrécie si elle dépasse de l'écran du bas.
+    `pixel` est la taille d'un point de la police. */
+void draw_bottom_text(const char* string, float y, float pixel)
 {
-  C2D_Text text;
-  C2D_TextParse(&text, buffer, string);
-  C2D_TextOptimize(&text);
-  float width = 0.0f;
-  C2D_TextGetDimensions(&text, size, size, &width, nullptr);
-  if (width > 304.0f)
-    size *= 304.0f / width;
-  C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, 160.0f, y, 0.0f, size, size,
-               C2D_Color32(255, 255, 255, 255));
+  const int length = static_cast<int>(std::strlen(string));
+  if (length == 0)
+    return;
+  pixel = std::min(pixel, 304.0f / (6.0f * length));
+  float x = 160.0f - (6 * length - 1) * pixel / 2.0f;
+  const u32 white = C2D_Color32(255, 255, 255, 255);
+  for (int i = 0; i < length; ++i, x += 6.0f * pixel)
+  {
+    int c = std::toupper(static_cast<unsigned char>(string[i]));
+    if (c < ' ' || c > 'Z')
+      continue;
+    for (int column = 0; column < 5; ++column)
+      for (int row = 0; row < 7; ++row)
+        if (FONT_5X7[c - ' '][column] & (1 << row))
+          C2D_DrawRectSolid(x + column * pixel, y + row * pixel, 0.0f, pixel, pixel, white);
+  }
 }
 
 void show_loading_screen()
 {
   C3D_RenderTarget* bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
-  C2D_TextBuf buffer = C2D_TextBufNew(128);
-  C2D_Text text;
-  C2D_TextParse(&text, buffer, "SuperTux 3DS\n\nLoading, please wait...");
-  C2D_TextOptimize(&text);
   for (int i = 0; i < 2; ++i) // les deux tampons de l'écran
   {
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
@@ -543,11 +549,10 @@ void show_loading_screen()
     C2D_Prepare();
     C2D_ViewReset();
     draw_blue_background();
-    C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, 160.0f, 70.0f, 0.0f, 0.7f, 0.7f,
-                 C2D_Color32(255, 255, 255, 255));
+    draw_bottom_text("SuperTux 3DS", 80.0f, 3.0f);
+    draw_bottom_text("Loading, please wait...", 130.0f, 2.0f);
     C3D_FrameEnd(0);
   }
-  C2D_TextBufDelete(buffer);
   C3D_FrameSync();
   C3D_RenderTargetDelete(bottom);
 }
@@ -567,7 +572,6 @@ public:
       throw std::runtime_error("citro2d : écran indisponible");
   }
 
-  ~C2DRenderer() override { C2D_TextBufDelete(m_text); }
 
   void start_draw() override
   {
@@ -670,17 +674,15 @@ private:
                   Rectf(Vector(60.0f, 16.0f), Sizef(200.0f, 120.0f)), NO_FLIP, 0.0f, tint, false);
     }
 
-    C2D_TextBufClear(m_text);
     if (!title.empty())
-      draw_bottom_text(m_text, title.c_str(), 160.0f, 0.7f);
+      draw_bottom_text(title.c_str(), 162.0f, 2.0f);
     if (!coins.empty())
-      draw_bottom_text(m_text, coins.c_str(), 186.0f, 0.6f);
-    draw_bottom_text(m_text, speed.c_str(), 220.0f, 0.4f);
+      draw_bottom_text(coins.c_str(), 188.0f, 2.0f);
+    draw_bottom_text(speed.c_str(), 224.0f, 1.0f);
   }
 
 private:
   TexturePtr m_logo;
-  C2D_TextBuf m_text = C2D_TextBufNew(256);
   u64 m_since = 0;
   int m_frames = 0;
   int m_fps = 0;

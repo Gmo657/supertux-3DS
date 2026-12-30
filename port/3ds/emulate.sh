@@ -5,7 +5,7 @@ set -u
 GAME=$(realpath "$1")
 sudo apt-get update -qq
 sudo apt-get install -y -qq xvfb imagemagick xdotool libgl1-mesa-dri libfuse2t64 libjack-jackd2-0 libpulse0 libasound2t64 libegl1 libopengl0 libxkbcommon-x11-0 \
-  libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 >/dev/null
+  binutils-arm-none-eabi libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 >/dev/null
 echo "== Fichiers d'Azahar"
 gh release view --repo azahar-emu/azahar --json tagName,assets --jq '.tagName, .assets[].name'
 mkdir -p emu && cd emu
@@ -47,6 +47,13 @@ essai() { # nom niveau
   fi
   cat "$SD/etapes.txt" 2>/dev/null || echo "(pas de etapes.txt)"
   capture "$1"
+  echo "accès mémoire invalides avant fermeture : $(cat "$DATA"/log/*.txt 2>/dev/null | grep -c unmapped)"
+  cat "$DATA"/log/*.txt 2>/dev/null | grep -m5 unmapped | cut -c1-200
+  if [ -f ../supertux2.elf ]; then
+    for pc in $(cat "$DATA"/log/*.txt 2>/dev/null | grep unmapped | grep -o 'PC 0x[0-9A-F]*' | cut -c4- | sort | uniq -c | sort -rn | head -8 | awk '{print $2}'); do
+      echo "$pc : $(arm-none-eabi-addr2line -Cfip -e ../supertux2.elf "$pc" | tr '\n' ' ')"
+    done
+  fi
   pgrep -f azahar >/dev/null || echo "l'émulateur s'est arrêté"
   # Tout le groupe : sinon l'essai précédent tourne encore et fausse les mesures.
   kill -- -"$emu" 2>/dev/null; pkill -f -i azahar; sleep 5
