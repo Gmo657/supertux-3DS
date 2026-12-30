@@ -1,10 +1,18 @@
 # SuperTux 3DS
 
+*3DS port by [Gmo657](https://github.com/Gmo657).*
+
 An unofficial port of [SuperTux](https://www.supertux.org) 0.7.0.1 to the **New Nintendo 3DS**.
 
 SuperTux is a jump'n'run game inspired by the Super Mario Bros. games. This is an early version: expect bugs and long loading times.
 
 **[Download the latest release](https://github.com/Gmo657/supertux-3DS/releases/latest)**
+
+## Screenshots
+
+<img src="port/3ds/screenshots/level.png" alt="First level, pause menu and bottom screen" width="400">
+
+*Captured in the Azahar emulator.*
 
 ## Requirements
 
