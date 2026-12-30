@@ -551,6 +551,7 @@ void show_loading_screen()
     draw_blue_background();
     draw_bottom_text("SuperTux 3DS", 80.0f, 3.0f);
     draw_bottom_text("Loading, please wait...", 130.0f, 2.0f);
+    draw_bottom_text("3DS port by Gmo657", 214.0f, 1.0f);
     C3D_FrameEnd(0);
   }
   C3D_FrameSync();
@@ -678,6 +679,8 @@ private:
       draw_bottom_text(title.c_str(), 162.0f, 2.0f);
     if (!coins.empty())
       draw_bottom_text(coins.c_str(), 188.0f, 2.0f);
+    if (title.empty()) // menu principal
+      draw_bottom_text("3DS port by Gmo657", 176.0f, 2.0f);
     draw_bottom_text(speed.c_str(), 224.0f, 1.0f);
   }
 
