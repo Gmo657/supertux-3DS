@@ -1,0 +1,41 @@
+# Publie une release à partir des fichiers d'une compilation déjà faite (et testée),
+# sans recompiler. Pour une nouvelle version : changer VERSION et RUN_ID.
+name: Release 3DS
+
+on:
+  push:
+    branches: [3ds]
+    paths: [.github/workflows/release.yml]
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  VERSION: "0.1"
+  RUN_ID: "52597363470" # compilation du commit 63f652c
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: supertux-cia
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: supertux-3dsx
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Publier la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv supertux2.cia SuperTux-3DS.cia
+          mv supertux2.3dsx SuperTux-3DS.3dsx
+          gh release create "3ds-v$VERSION" SuperTux-3DS.cia SuperTux-3DS.3dsx \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "SuperTux 3DS $VERSION" --notes-file port/3ds/RELEASE_NOTES.md
