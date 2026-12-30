@@ -12,8 +12,8 @@ permissions:
   actions: read
 
 env:
-  VERSION: "0.1"
-  RUN_ID: "52597363470" # compilation du commit 63f652c
+  VERSION: "0.2"
+  RUN_ID: "52808837748" # compilation du commit 7174545
 
 jobs:
   release:

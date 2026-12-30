@@ -10,7 +10,7 @@ SuperTux is a jump'n'run game inspired by the Super Mario Bros. games. This is a
 
 ## Screenshots
 
-<img src="port/3ds/screenshots/level.png" alt="First level, pause menu and bottom screen" width="400">
+<img src="port/3ds/screenshots/play.png" alt="Playing the first level" width="400"> <img src="port/3ds/screenshots/level.png" alt="First level, pause menu and bottom screen" width="400">
 
 *Captured in the Azahar emulator.*
 
