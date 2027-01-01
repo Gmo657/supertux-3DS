@@ -2,7 +2,7 @@
 
 *3DS port by [Gmo657](https://github.com/Gmo657).*
 
-An unofficial port of [SuperTux](https://www.supertux.org) 0.7.0.1 to the **New Nintendo 3DS**.
+An unofficial port of [SuperTux](https://www.supertux.org) 0.7.0.1 to the **New Nintendo 3DS**. The CIA also runs on the original 2DS.
 
 SuperTux is a jump'n'run game inspired by the Super Mario Bros. games. This is an early version: expect bugs and long loading times.
 
@@ -16,11 +16,11 @@ SuperTux is a jump'n'run game inspired by the Super Mario Bros. games. This is a
 
 ## Requirements
 
-- A New Nintendo 3DS, New 3DS XL or New 2DS XL with custom firmware
+- A New Nintendo 3DS, New 3DS XL, New 2DS XL or original 2DS with custom firmware
 - [FBI](https://github.com/lifehackerhansol/FBI) (or another CIA installer)
 - `sdmc:/3ds/dspfirm.cdc` for sound: run the DSP1 homebrew once on your console. Without this file the game is silent.
 
-The original 3DS and 2DS are not supported.
+The game is made for the New 3DS family. The CIA has also been reported to work on the original 2DS, at about 40–50 FPS. The original 3DS and 3DS XL have not been tested.
 
 ## Installation
 
